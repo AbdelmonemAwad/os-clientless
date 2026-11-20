@@ -20,14 +20,16 @@ A sign-in is checked by OPNsense's own code, authcheck.php - the authentication 
 of the page's Settings, through OPNsense's AuthenticationFactory, as IPsec's and OpenVPN's sign-ins are
 - run once for new credentials and remembered: a browser sends the same credentials with every request,
 and a one-time password in them is good for less than a minute. What is remembered is a SHA-256 of the
-credentials with the address they came from, never the credentials, for as long as Settings says:
+user name and the password, as read out of the header - however the browser writes "Basic" - with the
+address they came from, never the credentials, for as long as Settings says:
 unused for so many minutes, at most so many hours. It is forgotten when its user changes in config.xml
 - disabled, expired, out of the group, a new password - when who may sign in changes, and when the
 bridge stops.
 
 Each address is allowed so many failed sign-ins in a window of so many minutes, and is then refused for
 as many minutes - an IPv6 address by its /64, which one machine holds all of; a sign-in it already has
-remembered goes on, the address being perhaps a shared one. Credentials refused once
+remembered goes on, the address being perhaps a shared one. A sign-in clears the failures of its own
+user name from its address, a user's own typos behind a NAT, and nobody else's. Credentials refused once
 are answered again for a minute without a check or a count, so a browser's parallel requests count as
 one attempt; the same new credentials asked for at once are checked once. Four checks run at a time,
 one at a time from each address: OPNsense's servers take two seconds over each refusal.
@@ -158,6 +160,13 @@ def credentials(value):
     return user, password
 
 
+def credentials_key(user, password, source):
+    """What a sign-in is remembered and refused by: a SHA-256 of the user name and the password as read,
+    so "Basic" and "basic" are the same credentials, and of the source they came from. Neither a user
+    name nor a password holds a NUL."""
+    return hashlib.sha256(('%s\0%s\0%s' % (user, password, source)).encode('utf-8', 'replace')).hexdigest()
+
+
 def run_check(user, password, source):
     """One sign-in checked by authcheck.php - OPNsense's AuthenticationFactory, the plugin's servers and
     group - the credentials on its standard input, never on its command line: {'ok', 'user', 'reason'}.
@@ -225,7 +234,7 @@ class Gate:
         self.remembered = collections.OrderedDict()     # key -> {'user', 'source', 'created', 'last', 'fingerprint'}
         self.refused = collections.OrderedDict()        # key -> monotonic time until which it is answered again
         self.pending = {}                               # key -> Pending
-        self.sources = collections.OrderedDict()        # source key -> {'failures', 'until', 'shown'}
+        self.sources = collections.OrderedDict()        # source key -> {'failures': [(time, user)], 'until', 'shown'}
         self.turns = {}                                 # source key -> [threading.Lock, requests holding it]
         self.slots = threading.BoundedSemaphore(CHECKS)
         self.recent = collections.deque(maxlen=RECENT)
@@ -326,7 +335,7 @@ class Gate:
                 refused = self._refused_now(key_source, self.monotonic())
             return refused or challenge()
         user, password = found
-        key = hashlib.sha256(('%s\0%s' % (authorization.strip(), key_source)).encode('utf-8', 'replace')).hexdigest()
+        key = credentials_key(user, password, key_source)
         now = self.monotonic()
         with self.lock:
             # a sign-in remembered goes on while its address is refused: the address may be shared - a NAT -
@@ -438,9 +447,10 @@ class Gate:
                                         'fingerprint': user_entry.get('fingerprint', '')}
                 while len(self.remembered) > KEEP:
                     self.remembered.popitem(last=False)
+                # her own failures cleared - her typos behind a shared address - and nobody else's
                 state = self.sources.get(key_source)
                 if state:
-                    state['failures'] = []
+                    state['failures'] = [f for f in state['failures'] if f[1] != user]
                 self.counts['signins'] += 1
                 self._event('in', name, shown)
             return Answer(200, [(HEADER, name)])
@@ -462,7 +472,7 @@ class Gate:
                 self._trim_sources(key_source, now)
             self.sources.move_to_end(key_source)
             window = conf['lockout'] * 60
-            state['failures'] = [t for t in state['failures'] if now - t < window] + [now]
+            state['failures'] = [f for f in state['failures'] if now - f[0] < window] + [(now, user)]
             state['shown'] = shown
             self.counts['refused'] += 1
             self._event('refused', user, shown, reason)

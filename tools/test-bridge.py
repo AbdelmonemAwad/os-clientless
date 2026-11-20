@@ -13,7 +13,8 @@ forgotten when its user changes in config.xml - a new password, disabled, out of
 date passed - and all of them when who may sign in changes; refused credentials answered again for a
 minute without a check or a count; an address refused after so many failures in the window - a 429
 with its Retry-After, said in the audit log - and counted from nothing once its time is up, a sign-in
-clearing its failures; the same new credentials asked for at once checked once; one check at a time
+clearing its own user's failures and nobody else's; "Basic" however it is written the same credentials,
+checked once; the same new credentials asked for at once checked once; one check at a time
 from an address and four in all, a busy bridge a 503; a check that fails or says OPNsense's code
 failed a 503, never a refusal counted; nothing answered while off; the status: today's counts, a new
 day, the addresses refused now, the last events. Over its Unix socket: GET /check answered with
@@ -388,6 +389,23 @@ with tempfile.TemporaryDirectory() as tmp:
     ch.answers['wrongone'] = {'ok': False, 'reason': 'group'}
     g.handle(basic('bob', 'wrongone'), '198.51.100.62')
     check('a user outside the group: refused, its reason kept', g.status()['recent'][0]['reason'], 'group')
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['161616bob'] = {'ok': True, 'user': 'bob'}
+    for n in range(4):
+        g.handle(basic('alice', 'guess%d' % n), '198.51.100.40')
+    spellings = ['Basic', 'basic', 'BASIC', 'bAsIc', 'BaSiC', 'basiC']
+    got = [g.handle(basic('bob', '161616bob').replace('Basic', s, 1), '198.51.100.40').status for s in spellings]
+    check('a member\'s own credentials with "Basic" written six ways: the same credentials, checked once, signed in each time',
+          (got, len([c for c in ch.calls if c[0] == 'bob'])), ([200] * 6, 1))
+    a = g.handle(basic('alice', 'guess4'), '198.51.100.40')
+    b = g.handle(basic('alice', 'guess5'), '198.51.100.40')
+    check('his sign-in clears none of the failures counted against alice: her fifth refuses the address',
+          (a.status, b.status, len(g.status()['locked'])), (401, 429, 1))
+    check('the credentials\' key: the user name, the password and the source as read, not the header\'s text',
+          bridge.credentials_key('bob', '161616bob', '198.51.100.40') == bridge.credentials_key('bob', '161616bob', '198.51.100.41'),
+          False)
 
 # --- off, and checks that cannot be made -----------------------------------------------------------------
 

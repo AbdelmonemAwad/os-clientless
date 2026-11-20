@@ -20,7 +20,6 @@ import base64
 import hashlib
 import ipaddress
 import json
-import os
 import re
 import sys
 import time

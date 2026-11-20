@@ -356,10 +356,9 @@ check('on, everything in place: four cards', cards(), [
     {cls: 'ok', key: 'Guacamole', value: 'reached', sub: 'HTTP 200'},
     {cls: 'ok', key: 'Sign-ins today', value: (1234).toLocaleString(), sub: 'bridge running · 2 signed in now'},
     {cls: '', key: 'Refused today', value: '7', sub: 'no address refused now'}]);
-check('on: the address users open, the WAN rule, Guacamole\'s trust; no warning',
+check('on: the address users open, the WAN rule with its port as a port is written, Guacamole\'s trust; no warning',
     LINES.map(shown), ['Users open https://remote.example.com:8443/guacamole/',
-        'Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, ' + (8443).toLocaleString() +
-        ': this plugin adds none.',
+        'Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, 8443: this plugin adds none.',
         'Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.',
         null, null, null, null, null, null]);
 check('the sign-ins: each with what came of it, newest first', rows(), [

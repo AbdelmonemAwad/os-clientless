@@ -90,6 +90,11 @@
             return n === null || n === undefined || n === '' ? '-' : Number(n).toLocaleString();
         }
 
+        /* a port, a status code: a number as it is written, never with a thousands separator */
+        function number(n) {
+            return n === null || n === undefined || n === '' ? '-' : String(n);
+        }
+
         function when(ts) {
             return ts ? new Date(ts * 1000).toLocaleString() : '-';
         }
@@ -164,7 +169,7 @@
                 $cards.append(card('warn', 'fa-desktop', "{{ lang._('Guacamole') }}", "{{ lang._('not set') }}", ''));
             } else if (guac.reached) {
                 $cards.append(card('ok', 'fa-desktop', "{{ lang._('Guacamole') }}", "{{ lang._('reached') }}",
-                    plain("{{ lang._('HTTP %s') }}").replace('%s', count(guac.code))));
+                    plain("{{ lang._('HTTP %s') }}").replace('%s', number(guac.code))));
             } else {
                 $cards.append(card('bad', 'fa-desktop', "{{ lang._('Guacamole') }}", "{{ lang._('not reached') }}", guac.error || ''));
             }
@@ -185,10 +190,10 @@
 
             const p = d.ports || {};
             line('#cl-address', on && d.address ? plain("{{ lang._('Users open %s') }}").replace('%s', plain(d.address)) : '');
-            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', count(p.https)) : '');
+            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
             line('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
-            line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', count(p.https)) : '');
-            line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', count(p.http)) : '');
+            line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', number(p.https)) : '');
+            line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', number(p.http)) : '');
             line('#cl-otp', on && !d.otp ? plain("{{ lang._('A password alone signs in: no one-time password is asked.') }}") : '');
             line('#cl-auto', on && caddy.installed && caddy.auto_https === 'off' && d.tls !== 'certificate' ?
                 plain("{{ lang._('os-caddy\'s Auto HTTPS is off: Caddy gets no certificate for this name.') }}") : '');
@@ -201,7 +206,7 @@
                 if (e.result === 'refused') {
                     what = reasons[e.reason] || "{{ lang._('refused') }}";
                 } else if (e.result === 'locked') {
-                    what = plain("{{ lang._('address refused for %s minutes') }}").replace('%s', count(e.reason));
+                    what = plain("{{ lang._('address refused for %s minutes') }}").replace('%s', number(e.reason));
                 } else if (e.result === 'error') {
                     what = "{{ lang._('not checked') }}";
                 }

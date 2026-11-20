@@ -427,6 +427,10 @@ class Gate:
                     del self.turns[key_source]
         name = str(result.get('user') or '')
         if result.get('ok') is True and USER.match(name):
+            if name not in (self.conf or {}).get('users', {}):
+                # a user OPNsense made during this very check - LDAP's automatic user creation - is in
+                # config.xml now, and its sign-in is remembered against what it is there
+                self.load()
             now = self.monotonic()
             with self.lock:
                 self.error = None

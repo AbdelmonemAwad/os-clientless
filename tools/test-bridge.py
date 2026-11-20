@@ -297,6 +297,22 @@ with tempfile.TemporaryDirectory() as tmp:
     check('config.xml gone for a moment: the last reading stands', (a.status, len(ch.calls)), (200, 7))
 
 with tempfile.TemporaryDirectory() as tmp:
+    path = fixture(tmp)
+    g, ch, clock = gate(tmp, path)
+
+    def made(user, pw, source):
+        """an LDAP server's automatic user creation: the user written into config.xml during the check"""
+        rewrite(path, lambda t: t.replace('<member>2004</member>', '<member>2004,2010</member>').replace(
+            '  </system>', '    <user>\n      <name>erin</name>\n      <uid>2010</uid>\n    </user>\n  </system>'))
+        ch.calls.append((user, pw, source))
+        return {'ok': True, 'user': 'erin'}
+    g.checker = made
+    g.handle(basic('erin', '151515pw'), '198.51.100.7')
+    a = g.handle(basic('erin', '151515pw'), '198.51.100.7')
+    check('a user OPNsense made during the check itself: config.xml read again, her sign-in remembered',
+          (a.status, len(ch.calls), g.status()['users']), (200, 1, ['erin']))
+
+with tempfile.TemporaryDirectory() as tmp:
     path = fixture(tmp, lambda t: t.replace('<expires>01/01/2026</expires>', '<expires>11/20/2026</expires>'))
     g, ch, clock = gate(tmp, path)
     ch.answers['333333pw'] = {'ok': True, 'user': 'dave'}

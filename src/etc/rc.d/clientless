@@ -8,7 +8,8 @@
 #
 # Clientless Access's sign-in bridge: bridge.py run, supervised by daemon(8), which starts it again ten
 # seconds after it ends unasked. It answers os-caddy's forward_auth on its Unix socket in
-# /var/run/os-clientless, which root and Caddy's user - root, or www - may reach and nobody else.
+# /var/run/os-clientless, which the bridge opens to the user os-caddy runs Caddy as and nobody else:
+# root alone with Caddy as root, os-caddy's default, and the group www too with its System User www.
 #
 # Whether it runs is config.xml's setting, enabled - off by default - read by
 # plugins.inc.d/clientless.inc at boot and by the page's Apply. configd calls this script with the "one"
@@ -72,8 +73,9 @@ clientless_start()
 		return 1
 	fi
 	install -d -o root -g wheel -m 0750 /var/db/os-clientless || return 1
-	# the socket's directory: root's and the group www's, which Caddy runs as with os-caddy's System User www
-	install -d -o root -g www -m 0750 "${clientless_rundir}" || return 1
+	# the socket's directory: root's alone until the bridge opens it to the group www, where os-caddy's
+	# System User www runs Caddy as www
+	install -d -o root -g wheel -m 0700 "${clientless_rundir}" || return 1
 	echo "Starting ${name}."
 	# --service: should a bridge started from a shell hold the lock, this one waits for it to end
 	# rather than ending, which daemon(8) would answer by starting it again every ten seconds

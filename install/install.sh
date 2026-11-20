@@ -59,10 +59,9 @@ chmod 644 /usr/local/etc/inc/plugins.inc.d/clientless.inc \
 # place-menu.sh writes the menu file and says which it chose: "xgs" or "own".
 WHERE=$(/usr/local/opnsense/scripts/clientless/place-menu.sh)
 
-# what the bridge did last, for the page: root's alone; the bridge's socket: root's and www's, the
-# user os-caddy's System User www runs Caddy as
+# what the bridge did last, for the page: root's alone. The bridge's socket has its directory made by
+# the rc script, which the bridge opens to the user os-caddy runs Caddy as.
 install -d -o root -g wheel -m 0750 /var/db/os-clientless
-install -d -o root -g www -m 0750 /var/run/os-clientless
 
 # reload configd actions, menu and ACL caches
 service configd restart > /dev/null

@@ -23,7 +23,9 @@ failed a 503, never a refusal counted; nothing answered while off; the status: t
 day, the addresses refused now, the last events. Over its Unix socket: GET /check answered with
 REMOTE_USER and nothing else, a challenge with Basic's realm, a REMOTE_USER and an X-Forwarded-For of
 the request's own never read, two Authorization headers refused, 404 elsewhere, 405 for POST, HEAD
-without a body, two requests on one connection, the socket 0660; the check's stand-in for PHP given the
+without a body, two requests on one connection, the socket and its directory opened to the user
+os-caddy runs Caddy as - the group www, 0660 and 0750, with its System User www; root alone, 0600 and
+0700, with Caddy as root - and following a change of it with no request; the check's stand-in for PHP given the
 credentials on its standard input and never on its command line; the lock, one bridge at a time; the
 serving loop's reload and stop.
 
@@ -635,6 +637,10 @@ with tempfile.TemporaryDirectory() as tmp:
     g, ch, clock = gate(tmp)
     ch.answers['131313pw'] = {'ok': True, 'user': 'alice'}
     sock = os.path.join(tmp, 'run', 'bridge.sock')
+    folder = os.path.dirname(sock)
+    owned = []
+    kept_own = bridge.own
+    bridge.own = lambda where, group: owned.append((where, group))
     stop, again = [], []
     loaded = []
     real_load = g.load
@@ -645,7 +651,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if os.path.exists(sock):
             break
         time.sleep(0.05)
-    check('the socket: there, 0660', stat.S_IMODE(os.stat(sock).st_mode), 0o660)
+    check('the socket: there, 0660 in a directory 0750, both given the group www - os-caddy runs Caddy as www',
+          (stat.S_IMODE(os.stat(sock).st_mode), stat.S_IMODE(os.stat(folder).st_mode), owned),
+          (0o660, 0o750, [(sock, 'www'), (folder, 'www')]))
     status, found, body = ask(sock, head=[('Authorization', basic('alice', '131313pw')), ('X-Clientless-Client', '198.51.100.7'),
                                           ('REMOTE_USER', 'root'), ('X-Forwarded-For', '203.0.113.99')])
     check('GET /check, right credentials, a REMOTE_USER of the request\'s own: 200, REMOTE_USER the user signed in, no body',
@@ -674,8 +682,18 @@ with tempfile.TemporaryDirectory() as tmp:
     again.append(1)
     time.sleep(0.5)
     check('a SIGHUP\'s mark: config.xml read again', len(loaded) >= 1, True)
+    del owned[:]
+    rewrite(g.config, lambda t: t.replace('<DisableSuperuser>1</DisableSuperuser>', '<DisableSuperuser>0</DisableSuperuser>'))
+    clock.go(3)
+    time.sleep(0.5)
+    check('os-caddy back to running Caddy as root, no request made: the socket 0600 in a directory 0700, the group '
+          'wheel - root alone', (stat.S_IMODE(os.stat(sock).st_mode), stat.S_IMODE(os.stat(folder).st_mode), owned),
+          (0o600, 0o700, [(sock, 'wheel'), (folder, 'wheel')]))
+    status, found, body = ask(sock, head=[('Authorization', basic('alice', '131313pw')), ('X-Clientless-Client', '198.51.100.7')])
+    check('and answering still, the sign-in remembered', (status, len(ch.calls)), (200, 1))
     stop.append(1)
     serving.join(10)
+    bridge.own = kept_own
     check('stopped: the socket gone, the status written', (os.path.exists(sock), os.path.exists(os.path.join(tmp, 'status.json'))),
           (False, True))
 

@@ -35,9 +35,11 @@ CONFIG = '/conf/config.xml'
 
 STATE_DIR = '/var/db/os-clientless'
 RUN_DIR = '/var/run/os-clientless'
-# The bridge's socket, which Caddy's forward_auth asks (site.py writes its address into the site): a
-# Unix socket rather than a port on 127.0.0.1, so no other program's port can be taken by it, and only
-# root and Caddy's user can reach it (root:www, 0660, in a directory of the same).
+# The bridge's socket, which Caddy's forward_auth asks (caddysite.py writes its address into the site):
+# a Unix socket rather than a port on 127.0.0.1, so no other program's port can be taken by it, and only
+# the user os-caddy runs Caddy as reaches it - root alone (0600, in a 0700 directory) while Caddy runs as
+# root, os-caddy's default; with its System User www the group www too (0660, 0750), every program
+# running as www, Caddy among them.
 SOCKET = RUN_DIR + '/bridge.sock'
 
 # os-caddy, OPNsense's Caddy plugin (www/caddy in opnsense/plugins 26.7.9): its Caddyfile imports

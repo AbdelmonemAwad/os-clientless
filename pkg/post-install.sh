@@ -12,7 +12,6 @@ if [ -f /usr/local/etc/rc.d/configd ]; then
 fi
 
 install -d -o root -g wheel -m 0750 /var/db/os-clientless
-install -d -o root -g www -m 0750 /var/run/os-clientless
 
 if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then
 	/usr/local/opnsense/mvc/script/run_migrations.php OPNsense/Clientless

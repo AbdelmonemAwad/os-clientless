@@ -276,7 +276,8 @@ with tempfile.TemporaryDirectory() as tmp:
         '/usr/local/opnsense/scripts/clientless/i18n/ui/source.json', '/usr/local/opnsense/scripts/clientless/menu/own.xml',
         '/usr/local/opnsense/scripts/clientless/release-keys/xgs-release-key-13ed7f86.pub')],
         [0o755] * 8 + [0o644] * 6)
-    check('install.sh: the state directory and the socket\'s, 0750', (box.mode(STATE), box.mode(RUN)), (0o750, 0o750))
+    check('install.sh: the state directory, 0750; the socket\'s left to the rc script', (box.mode(STATE), box.there([RUN])),
+          (0o750, []))
     check('install.sh: the commit recorded for the self-update',
           '"commit": "%s"' % COMMIT in (box.read(SHARE + '/installed.json') or ''), True)
 
@@ -313,7 +314,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('rc.d/clientless onestart: the bridge under daemon(8), started again 10 s after it ends, as the service',
           (rc, box.called()), (0, ['daemon -f -R 10 -t clientless -P %s/clientless.daemon.pid -p %s/clientless.pid '
                                    '%s/usr/local/opnsense/scripts/clientless/bridge.py run --service' % (run_dir, run_dir, box.fake)]))
-    check('rc.d/clientless onestart: its state and socket directories made', (box.mode(STATE), box.mode(RUN)), (0o750, 0o750))
+    check('rc.d/clientless onestart: its state directory made, 0750, and the socket\'s, 0700 - root\'s alone until the bridge '
+          'opens it to the user os-caddy runs Caddy as', (box.mode(STATE), box.mode(RUN)), (0o750, 0o700))
     rc, out = box.sh(box.fake + RC, 'onestop')
     check('rc.d/clientless onestop, nothing running: said', (rc, out.strip()), (0, 'clientless is not running.'))
     # daemon(8) supervising the bridge, as ps shows it
@@ -421,8 +423,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh: the menu placed, said, off', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
           (0, True, 'Clientless Access installed: the page is at VPN > Clientless Access (off until it is turned on in Settings)'))
     check('post-install.sh, off: configd, then the site\'s Apply and the bridge stopped; the compiled page thrown away; '
-          'the directories', (box.called('service') + box.called('configctl'), box.there(COMPILED), box.mode(STATE), box.mode(RUN)),
-          (['service configd restart', 'configctl clientless apply hook=yes', 'configctl clientless stop hook=yes'], [], 0o750, 0o750))
+          'the state directory, the socket\'s left to the rc script',
+          (box.called('service') + box.called('configctl'), box.there(COMPILED), box.mode(STATE), box.there([RUN])),
+          (['service configd restart', 'configctl clientless apply hook=yes', 'configctl clientless stop hook=yes'], [], 0o750, []))
     box.config(ON)
     box.applied(WRITTEN)
     box.forget()

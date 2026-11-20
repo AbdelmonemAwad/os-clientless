@@ -629,29 +629,58 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+# Who reaches the socket, by the user os-caddy runs Caddy as (its System User, settings.py's caddy.user):
+# (group, the socket's mode, its directory's mode). Caddy as root - os-caddy's default - needs nobody
+# else; as www, the group www: every program running as www, Caddy among them.
+ACCESS = {'root': ('wheel', 0o600, 0o700), 'www': ('www', 0o660, 0o750)}
+
+
+def caddy_user(conf):
+    return ((conf or {}).get('caddy') or {}).get('user') or 'root'
+
+
+def own(path, group):
+    """path made root's and group's - on a firewall, as root; elsewhere left as it is."""
+    if grp is None or os.geteuid() != 0:
+        return
+    try:
+        os.chown(path, 0, grp.getgrnam(group).gr_gid)
+    except (KeyError, OSError) as exc:
+        log('%s could not be given to the group %s: %s' % (path, group, exc.__class__.__name__), error=True)
+
+
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
     block_on_close = False
 
-    def __init__(self, path, gate, group='www'):
+    def __init__(self, path, gate, user='root'):
         self.gate = gate
-        os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+        self.path = path
+        self.allowed = None
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         try:
             os.unlink(path)          # one left by a bridge that did not end: the lock says none runs
         except FileNotFoundError:
             pass
-        old = os.umask(0o117)        # made 0660 from the start, never reachable by others
+        old = os.umask(0o177)        # made 0600 from the start, root's alone until it is opened to Caddy
         try:
             socketserver.UnixStreamServer.__init__(self, path, Handler)
         finally:
             os.umask(old)
-        os.chmod(path, 0o660)
-        if os.geteuid() == 0 and grp is not None:
-            # Caddy runs as root or, with os-caddy's System User www, as www
-            try:
-                os.chown(path, 0, grp.getgrnam(group).gr_gid)
-            except (KeyError, OSError):
-                pass
+        self.permit(user)
+
+    def permit(self, user):
+        """The socket and its directory opened to the user os-caddy runs Caddy as, and to nobody else:
+        root:wheel 0600 and 0700 with Caddy as root, root:www 0660 and 0750 with os-caddy's System User
+        www - at the start, and again whenever that user changes in config.xml."""
+        group, sock_mode, dir_mode = ACCESS.get(user, ACCESS['root'])
+        folder = os.path.dirname(self.path)
+        # narrowed first, then given its group, then opened: never open to a group it is not meant for
+        for path, mode in ((self.path, sock_mode), (folder, dir_mode)):
+            os.chmod(path, mode & 0o700)
+            own(path, group)
+            os.chmod(path, mode)
+        self.allowed = user if user in ACCESS else 'root'
 
 
 def hold(path=LOCK):
@@ -711,10 +740,12 @@ def take_lock(path, service, stopped, sleep=time.sleep):
 
 def serve(gate, path=settings.SOCKET, stop=None, again=None, sleep=time.sleep):
     """The bridge until a stop: requests answered on the socket, each in a thread of its own; the status
-    kept; config.xml read again after a SIGHUP. The loop sleeps half a second at a time."""
+    kept; config.xml read again after a SIGHUP, and looked at every CONFIG_EVERY seconds as a request
+    would, so the socket follows the user os-caddy runs Caddy as with no request at all. The loop sleeps
+    half a second at a time."""
     stop = stop if stop is not None else []
     again = again if again is not None else []
-    server = Server(path, gate)
+    server = Server(path, gate, caddy_user(gate.conf))
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.5}, daemon=True)
     thread.start()
     try:
@@ -722,6 +753,10 @@ def serve(gate, path=settings.SOCKET, stop=None, again=None, sleep=time.sleep):
             if again:
                 del again[:]
                 gate.load()
+            user = caddy_user(gate.settings())
+            if user != server.allowed:
+                server.permit(user)
+                log('its socket opened to %s, the user os-caddy runs Caddy as' % user)
             gate.keep()
             sleep(0.5)
     finally:

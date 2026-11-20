@@ -31,7 +31,11 @@ as many minutes - an IPv6 address by its /64, which one machine holds all of; a 
 remembered goes on, the address being perhaps a shared one. A sign-in clears the failures of its own
 user name from its address, a user's own typos behind a NAT, and nobody else's. Credentials refused once
 are answered again for a minute without a check or a count, so a browser's parallel requests count as
-one attempt; the same new credentials asked for at once are checked once. Four checks run at a time,
+one attempt; the same new credentials asked for at once are checked once. A sign-in that ended - unused,
+too old, its user changed - is known as one for a week: the browser sends its credentials again by
+itself, its one-time password long past, and their refusal is answered with the prompt and never counted
+against the address, as they were right once and are no guess; a password alone that is still right signs
+in again. A bridge that starts again knows none of them. Four checks run at a time,
 one at a time from each address: OPNsense's servers take two seconds over each refusal.
 
 What it did is written to /var/db/os-clientless/status.json for the page - today's sign-ins and
@@ -88,6 +92,7 @@ CLIENT = 'X-Clientless-Client'
 USER = re.compile(r'^[A-Za-z0-9._%+@-]{1,320}$')
 PASSWORD_MAX = 4096
 REFUSED_AGAIN = 60      # seconds: the same refused credentials from the same address answered without a check
+LAPSED_KEEP = 7 * 86400 # seconds a sign-in that ended is known as one: a browser left open over a weekend
 CHECKS = 4              # checks at one time
 WAIT = 15               # seconds a request waits for its address's turn or for a free check
 TIMEOUT = 30            # seconds one check may take: an LDAP server that does not answer
@@ -233,6 +238,7 @@ class Gate:
         self.keep_lock = threading.Lock()
         self.remembered = collections.OrderedDict()     # key -> {'user', 'source', 'created', 'last', 'fingerprint'}
         self.refused = collections.OrderedDict()        # key -> monotonic time until which it is answered again
+        self.lapsed = collections.OrderedDict()         # key -> monotonic time its sign-in ended
         self.pending = {}                               # key -> Pending
         self.sources = collections.OrderedDict()        # source key -> {'failures': [(time, user)], 'until', 'shown'}
         self.turns = {}                                 # source key -> [threading.Lock, requests holding it]
@@ -275,12 +281,31 @@ class Gate:
                 if old is not None and old.get('auth_key') != conf.get('auth_key'):
                     if self.remembered:
                         log('who may sign in changed: the %d sign-ins remembered are forgotten' % len(self.remembered))
-                    self.remembered.clear()
+                    for key in list(self.remembered):
+                        self._forget(key)
                     self.refused.clear()
                 for key in [k for k, v in self.remembered.items() if not self._still(v)]:
-                    del self.remembered[key]
+                    self._forget(key)
                 self.dirty = True
             return conf
+
+    def _forget(self, key):
+        """A sign-in remembered forgotten, and known for LAPSED_KEEP as one that ended. Under self.lock."""
+        self.remembered.pop(key, None)
+        self.lapsed[key] = self.monotonic()
+        self.lapsed.move_to_end(key)
+        while len(self.lapsed) > SOURCES:
+            self.lapsed.popitem(last=False)
+
+    def _ended(self, key, now):
+        """Whether these credentials signed in once and their sign-in ended within LAPSED_KEEP. Under self.lock."""
+        when = self.lapsed.get(key)
+        if when is None:
+            return False
+        if now - when < LAPSED_KEEP:
+            return True
+        del self.lapsed[key]
+        return False
 
     def _still(self, entry):
         """Whether a remembered sign-in's user is still as it was: there, not disabled, not expired, its
@@ -346,7 +371,7 @@ class Gate:
                     entry['last'] = now
                     self.remembered.move_to_end(key)
                     return Answer(200, [(HEADER, entry['user'])])
-                del self.remembered[key]
+                self._forget(key)
             refused = self._refused_now(key_source, now)
             if refused:
                 return refused
@@ -443,10 +468,11 @@ class Gate:
             with self.lock:
                 self.error = None
                 user_entry = (self.conf or {}).get('users', {}).get(name, {})
+                self.lapsed.pop(key, None)
                 self.remembered[key] = {'user': name, 'source': shown, 'created': now, 'last': now,
                                         'fingerprint': user_entry.get('fingerprint', '')}
                 while len(self.remembered) > KEEP:
-                    self.remembered.popitem(last=False)
+                    self._forget(next(iter(self.remembered)))
                 # her own failures cleared - her typos behind a shared address - and nobody else's
                 state = self.sources.get(key_source)
                 if state:
@@ -454,6 +480,18 @@ class Gate:
                 self.counts['signins'] += 1
                 self._event('in', name, shown)
             return Answer(200, [(HEADER, name)])
+        now = self.monotonic()
+        with self.lock:
+            again = self._ended(key, now)
+            if again:
+                # a browser's own credentials of a sign-in that ended, sent again by itself: asked for new
+                # ones, answered so for a minute, and not counted - they were right once, and are no guess
+                self.refused[key] = now + REFUSED_AGAIN
+                self.refused.move_to_end(key)
+                while len(self.refused) > SOURCES:
+                    self.refused.popitem(last=False)
+        if again:
+            return challenge()
         return self._failed(key_source, shown, user, str(result.get('reason') or 'password'), key=key)
 
     def _failed(self, key_source, shown, user, reason, detail='', key=None):
@@ -505,7 +543,7 @@ class Gate:
         with self.lock:
             self._today()
             for key in [k for k, v in self.remembered.items() if not self._valid(v, now_m)]:
-                del self.remembered[key]
+                self._forget(key)
             locked = [{'source': k, 'shown': v['shown'], 'until': int(now + (v['until'] - now_m)),
                        'failures': len(v['failures'])}
                       for k, v in self.sources.items() if v['until'] and v['until'] > now_m]

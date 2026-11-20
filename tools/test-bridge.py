@@ -14,7 +14,10 @@ date passed - and all of them when who may sign in changes; refused credentials 
 minute without a check or a count; an address refused after so many failures in the window - a 429
 with its Retry-After, said in the audit log - and counted from nothing once its time is up, a sign-in
 clearing its own user's failures and nobody else's; "Basic" however it is written the same credentials,
-checked once; the same new credentials asked for at once checked once; one check at a time
+checked once; a sign-in that ended - unused, too old, its user or who may sign in changed - its
+credentials sent again by the browser answered with the prompt and never counted, for a week, a password
+alone signing in again, credentials that never signed in counted as before; the same new credentials
+asked for at once checked once; one check at a time
 from an address and four in all, a busy bridge a 503; a check that fails or says OPNsense's code
 failed a 503, never a refusal counted; nothing answered while off; the status: today's counts, a new
 day, the addresses refused now, the last events. Over its Unix socket: GET /check answered with
@@ -406,6 +409,74 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the credentials\' key: the user name, the password and the source as read, not the header\'s text',
           bridge.credentials_key('bob', '161616bob', '198.51.100.40') == bridge.credentials_key('bob', '161616bob', '198.51.100.41'),
           False)
+
+# --- a sign-in that ended: the browser's credentials sent again by itself -----------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['171717pw'] = {'ok': True, 'user': 'alice'}
+    g.handle(basic('alice', '171717pw'), '198.51.100.30')
+    del ch.answers['171717pw']             # the one-time password in them has moved on: refused now
+    clock.go(13 * 3600)
+    got = []
+    for _ in range(6):
+        got.append(g.handle(basic('alice', '171717pw'), '198.51.100.30').status)
+        clock.go(60)
+    st = g.status()
+    check('a sign-in ended 13 h ago, its credentials sent again by the browser once a minute: the prompt each time, '
+          'checked again once a minute, never counted, the address never refused',
+          (got, len(ch.calls), st['refused'], st['locked']), ([401] * 6, 7, 0, []))
+    ch.answers['181818pw'] = {'ok': True, 'user': 'alice'}
+    check('then the code she types: signed in', g.handle(basic('alice', '181818pw'), '198.51.100.30').status, 200)
+    a = g.handle(basic('alice', 'neverright'), '198.51.100.30')
+    check('credentials that never signed in: counted as before', (a.status, g.status()['refused']), (401, 1))
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    for n in range(5):
+        ch.answers['20000%dpw' % n] = {'ok': True, 'user': 'alice'}
+        g.handle(basic('alice', '20000%dpw' % n), '198.51.100.31')
+        del ch.answers['20000%dpw' % n]
+    clock.go(20 * 3600)
+    g.status()                             # the status written meanwhile: the sign-ins found ended there
+    clock.go(4 * 3600)
+    got = [g.handle(basic('alice', '20000%dpw' % n), '198.51.100.31').status for n in range(5)]
+    ch.answers['210000pw'] = {'ok': True, 'user': 'alice'}
+    a = g.handle(basic('alice', '210000pw'), '198.51.100.31')
+    check('five browsers behind one address, signed in the day before, touched before anyone types: the prompt each, '
+          'the address not refused, then a new code signs in', (got, g.status()['locked'], a.status), ([401] * 5, [], 200))
+    clock.go(bridge.LAPSED_KEEP + 60)
+    g.handle(basic('alice', '200000pw'), '198.51.100.31')
+    check('a sign-in that ended more than a week ago: its credentials counted as any', g.status()['refused'], 1)
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = fixture(tmp, lambda t: t.replace('<otp>1</otp>', '<otp>0</otp>'))
+    g, ch, clock = gate(tmp, path)
+    ch.answers['plainpass'] = {'ok': True, 'user': 'alice'}
+    g.handle(basic('alice', 'plainpass'), '198.51.100.32')
+    clock.go(61 * 60)
+    a = g.handle(basic('alice', 'plainpass'), '198.51.100.32')
+    b = g.handle(basic('alice', 'plainpass'), '198.51.100.32')
+    check('a password alone, unused past the idle minutes: checked again, signed in again, remembered again',
+          (a.status, b.status, len(ch.calls)), (200, 200, 2))
+    del ch.answers['plainpass']
+    rewrite(path, lambda t: t.replace('fixture.alice.fixture.alice', 'fixture.alice.changed.alice'))
+    clock.go(3)
+    a = g.handle(basic('alice', 'plainpass'), '198.51.100.32')
+    check('her password changed in config.xml: her browser\'s old one refused with the prompt, not counted',
+          (a.status, g.status()['refused'], g.status()['remembered']), (401, 0, 0))
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = fixture(tmp)
+    g, ch, clock = gate(tmp, path)
+    ch.answers['222333pw'] = {'ok': True, 'user': 'alice'}
+    g.handle(basic('alice', '222333pw'), '198.51.100.33')
+    del ch.answers['222333pw']
+    rewrite(path, lambda t: t.replace('<group>2000</group>', '<group>1999</group>'))
+    clock.go(3)
+    a = g.handle(basic('alice', '222333pw'), '198.51.100.33')
+    check('who may sign in changed: every sign-in forgotten, and the browser\'s credentials sent again not counted',
+          (a.status, g.status()['refused']), (401, 0))
 
 # --- off, and checks that cannot be made -----------------------------------------------------------------
 

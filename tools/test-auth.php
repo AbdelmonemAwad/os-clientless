@@ -16,7 +16,11 @@
  * each with the address; credentials it refuses before any check - not JSON, no password, a line break
  * in the user, a NUL, too long; an address that is none said as -; and the script run as the bridge runs
  * it, its JSON on the standard input and its answer on the standard output, exit 0, OPNsense's code
- * failing on its way answered as an error, never a sign-in.
+ * failing on its way answered as an error, never a sign-in. And the time a refusal takes: whatever was
+ * wrong - a wrong password the factory spent its two seconds over, a right one for a user outside the
+ * group that it refused at once, credentials that cannot be - at least two seconds for each server the
+ * service tries, the rest of them waited; a sign-in never waits; the script's own refusals as long, the
+ * floor counted from the servers System: Access: Servers has.
  *
  *   php tools/test-auth.php
  */
@@ -145,29 +149,61 @@ namespace {
     $audit = function ($message, $refused) use (&$lines) {
         $lines[] = [$message, $refused];
     };
+    /* the time, the test's own: the factory's check spends what $spend says; what is waited is written down */
+    $now = 1000.0;
+    $spend = 0.0;
+    $slept = [];
+    $clock = function () use (&$now) {
+        return $now;
+    };
+    $sleep = function ($seconds) use (&$slept, &$now) {
+        $slept[] = round($seconds, 3);
+        $now += $seconds;
+    };
     $tried = [];
-    $authenticate = function ($user, $password) use (&$tried) {
+    $authenticate = function ($user, $password) use (&$tried, &$now, &$spend) {
         $tried[] = [$user, $password];
-        return $password === '123456right';
+        $now += $spend;
+        /* as the factory answers: a server takes the password, and the service's group holds the user */
+        return $password === '123456right' && $user === 'alice';
     };
     $member = function ($user) {
         return $user === 'alice';
     };
 
-    $got = clientless_check(['user' => 'alice', 'password' => '123456right', 'source' => '198.51.100.7'], $authenticate, $member, $audit);
+    $spend = 0.2;
+    $got = clientless_check(['user' => 'alice', 'password' => '123456right', 'source' => '198.51.100.7'], $authenticate, $member, $audit,
+                            2.0, $sleep, $clock);
     check($got === ['ok' => true, 'user' => 'alice'], 'signed in: ok, the user');
+    check($slept === [], 'a sign-in never waits');
     check($lines === [["Clientless Access: user 'alice' signed in from 198.51.100.7", false]], 'the audit log: who, from where');
     check($tried === [['alice', '123456right']], 'the factory asked once, with the credentials as given');
 
     $lines = [];
-    $got = clientless_check(['user' => 'alice', 'password' => '000000wrong', 'source' => '2001:db8::7'], $authenticate, $member, $audit);
+    $spend = 2.02;
+    $got = clientless_check(['user' => 'alice', 'password' => '000000wrong', 'source' => '2001:db8::7'], $authenticate, $member, $audit,
+                            2.0, $sleep, $clock);
     check($got === ['ok' => false, 'reason' => 'password'], 'a member with a wrong password or code: refused, password');
+    check($slept === [], 'the factory spent its two seconds over the wrong password: nothing more waited');
     check($lines === [["Clientless Access authentication error for 'alice' from 2001:db8::7", true]],
           'the audit log: as the web GUI writes its own refusals, with the address');
     $lines = [];
-    $got = clientless_check(['user' => 'bob', 'password' => '123456right0', 'source' => '198.51.100.8'], $authenticate, $member, $audit);
-    check($got === ['ok' => false, 'reason' => 'group'], 'a user outside the group: refused, group');
-    check($lines === [["Clientless Access authentication error for 'bob' from 198.51.100.8 (not in the group)", true]],
+    $spend = 0.16;
+    $got = clientless_check(['user' => 'bob', 'password' => '123456right', 'source' => '198.51.100.8'], $authenticate, $member, $audit,
+                            2.0, $sleep, $clock);
+    check($got === ['ok' => false, 'reason' => 'group'] && $slept === [1.84],
+          'a user outside the group whose password a server took, refused at once by the factory: the rest of two seconds waited');
+    $slept = [];
+    $spend = 0.16;
+    clientless_check(['user' => 'bob', 'password' => '123456right', 'source' => '198.51.100.8'], $authenticate, $member, $audit, 4.0,
+                     $sleep, $clock);
+    check($slept === [3.84], 'two servers tried: the rest of four seconds, what a wrong password costs on both');
+    $slept = [];
+    $spend = 2.02;
+    clientless_check(['user' => 'bob', 'password' => '123456right0', 'source' => '198.51.100.8'], $authenticate, $member, $audit,
+                     2.0, $sleep, $clock);
+    check($slept === [], 'a user outside the group with a wrong password: as long, nothing more waited');
+    check(array_slice($lines, 0, 1) === [["Clientless Access authentication error for 'bob' from 198.51.100.8 (not in the group)", true]],
           'the audit log says why');
 
     $tried = [];
@@ -182,11 +218,13 @@ namespace {
         'a password too long' => ['user' => 'alice', 'password' => str_repeat('x', 4097)],
     ];
     $answers = [];
+    $slept = [];
     foreach ($refused as $what => $input) {
-        $answers[$what] = clientless_check($input, $authenticate, $member, $audit);
+        $answers[$what] = clientless_check($input, $authenticate, $member, $audit, 2.0, $sleep, $clock);
     }
     check($answers === array_fill_keys(array_keys($refused), ['ok' => false, 'reason' => 'input']),
           'credentials that cannot be credentials: refused as input, each');
+    check($slept === array_fill(0, count($refused), 2.0), 'and each as long as any refusal: two seconds');
     check($tried === [], 'and the factory never asked for them');
     check(in_array(["Clientless Access authentication error for '-' from -", true], $lines, true),
           'a user name that is none written as -, as is an address that is none');
@@ -197,11 +235,13 @@ namespace {
     @mkdir($tmp . '/script', 0700, true);
     file_put_contents($tmp . '/script/load_phalcon.php', '<?php
 namespace OPNsense\Auth { class AuthenticationFactory {
+    public function listServers() { return ["Local TOTP" => ["type" => "totp"]]; }
     public function authenticate($service, $user, $password) {
         file_put_contents(getenv("SEEN"), json_encode([$service, $user, $password]));
         if ($password === "boom") { throw new \RuntimeException("x"); }
-        return $password === "123456right";
+        return $password === "123456right" && $user === "alice";
     } } }
+namespace OPNsense\Auth\Services { class Clientless { public function supportedAuthenticators() { return ["Local TOTP", "Gone"]; } } }
 namespace OPNsense\Clientless { class Clientless { public $general; public function __construct() { $this->general = (object)["group" => "2000"]; } } }
 namespace OPNsense\Core { class ACL { public function inGroup($u, $g, $b) { return $u === "alice"; } } }
 ');
@@ -221,13 +261,20 @@ namespace OPNsense\Core { class ACL { public function inGroup($u, $g, $b) { retu
     check($code === 0 && json_decode($out, true) === ['ok' => true, 'user' => 'alice'], 'the script: JSON in, the answer out, exit 0');
     check(json_decode((string)file_get_contents($tmp . '/seen'), true) === ['clientless', 'alice', '123456right'],
           'the factory asked for the service clientless, with the credentials from the standard input');
-    [$code, $out] = $run(json_encode(['user' => 'bob', 'password' => '123456right0']));
+    $began = microtime(true);
+    [$code, $out] = $run(json_encode(['user' => 'bob', 'password' => '123456right']));
+    $took = microtime(true) - $began;
     check($code === 0 && json_decode($out, true) === ['ok' => false, 'reason' => 'group'], 'the script: a user outside the group');
+    check($took >= 2.0 && $took < 3.5, sprintf('the script\'s refusal: two seconds at least, for the one server it tries that ' .
+          'System: Access: Servers has - not four (%.2f s)', $took));
     [$code, $out] = $run(json_encode(['user' => 'alice', 'password' => 'boom']));
     check($code === 0 && json_decode($out, true) === ['ok' => false, 'reason' => 'error', 'error' => 'RuntimeException'],
           'OPNsense\'s code failing on its way: an error, never a sign-in, exit 0');
+    $began = microtime(true);
     [$code, $out] = $run('not json');
-    check($code === 0 && json_decode($out, true) === ['ok' => false, 'reason' => 'input'], 'the script: no JSON, refused as input');
+    $took = microtime(true) - $began;
+    check($code === 0 && json_decode($out, true) === ['ok' => false, 'reason' => 'input'] && $took >= 2.0,
+          sprintf('the script: no JSON, refused as input, as long as any refusal (%.2f s)', $took));
     @unlink($tmp . '/seen');
     @unlink($tmp . '/script/load_phalcon.php');
     @rmdir($tmp . '/script');

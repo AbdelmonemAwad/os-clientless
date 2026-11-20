@@ -36,7 +36,7 @@ too old, its user changed - is known as one for a week: the browser sends its cr
 itself, its one-time password long past, and their refusal is answered with the prompt and never counted
 against the address, as they were right once and are no guess; a password alone that is still right signs
 in again. A bridge that starts again knows none of them. Four checks run at a time,
-one at a time from each address: OPNsense's servers take two seconds over each refusal.
+one at a time from each address: authcheck.php makes every refusal last two seconds for each server.
 
 What it did is written to /var/db/os-clientless/status.json for the page - today's sign-ins and
 refusals, the addresses refused now, the last events - and each refusal of an address to the audit log,
@@ -755,8 +755,12 @@ def serve(gate, path=settings.SOCKET, stop=None, again=None, sleep=time.sleep):
                 gate.load()
             user = caddy_user(gate.settings())
             if user != server.allowed:
-                server.permit(user)
-                log('its socket opened to %s, the user os-caddy runs Caddy as' % user)
+                try:
+                    server.permit(user)
+                    log('its socket opened to %s, the user os-caddy runs Caddy as' % user)
+                except OSError as exc:      # asked again at the next turn of the loop
+                    log('its socket could not be opened to %s: %s' % (user, error_text(exc)), error=True)
+                    sleep(5.0)
             gate.keep()
             sleep(0.5)
     finally:

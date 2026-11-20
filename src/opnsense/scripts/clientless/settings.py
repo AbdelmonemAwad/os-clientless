@@ -53,8 +53,6 @@ KEY = CADDY_DIR + '/certificates/os-clientless.key'
 CADDY_BIN = '/usr/local/bin/caddy'
 CADDY_PLUGIN = '/usr/local/opnsense/version/caddy'     # os-caddy's version marker: there when installed
 
-PROJECT = '/usr/local/opnsense/scripts/xgs'     # os-xgs-npu's scripts: there when it is installed
-
 # The limits of a source that keeps failing, and how long a sign-in is remembered: the model's defaults
 # and bounds (Clientless.xml), which settings.py and the model must agree on.
 FAILURES, FAILURES_MIN, FAILURES_MAX = 5, 3, 20             # failed sign-ins before a source is refused
@@ -287,7 +285,7 @@ def certificate(root, refid):
     return None
 
 
-def read(path=None, project=PROJECT, now=None, certificates=False):
+def read(path=None, now=None, certificates=False):
     """Everything the bridge, the site and the page read, as one dict; with certificates, the chosen
     certificate of System: Trust with its key as 'cert' too - for the site's Apply alone."""
     out = {
@@ -300,7 +298,6 @@ def read(path=None, project=PROJECT, now=None, certificates=False):
                   'dns_resolvers': '', 'dns_timeout_off': False, 'dns_timeout': '', 'dns_delay': '',
                   'auto_https': '', 'user': 'root'},
         'webgui': {'protocol': 'https', 'port': 443, 'redirect': True},
-        'xgs': os.path.isdir(project),
     }
     try:
         root = read_root(path or CONFIG)

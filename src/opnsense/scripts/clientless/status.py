@@ -142,7 +142,6 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
         'servers': [{'name': s, 'type': servers.get(s, {}).get('type', '')} for s in conf['servers']],
         'group': conf['group_name'] or conf['group'],
         'networks': conf['networks'],
-        'xgs': conf['xgs'],
     }
 
 

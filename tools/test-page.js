@@ -341,7 +341,7 @@ const base = {
         {at: at - 30, user: 'alice', source: '198.51.100.7', result: 'error', reason: 'check'}],
     locked: [],
     ports: {gui: 443, gui_protocol: 'https', redirect: false, https: 8443, http: 80, conflict_https: false, conflict_http: false},
-    otp: true, tls: 'acme', servers: [{name: 'Local TOTP', type: 'totp'}], group: 'remote', networks: [], xgs: true
+    otp: true, tls: 'acme', servers: [{name: 'Local TOTP', type: 'totp'}], group: 'remote', networks: []
 };
 
 function with_(change) {

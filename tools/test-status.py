@@ -118,6 +118,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the servers with their kinds, the group by name, a one-time password, ACME',
           (got['servers'], got['group'], got['otp'], got['tls']),
           ([{'name': 'Local TOTP', 'type': 'totp'}, {'name': 'Directory TOTP', 'type': 'ldap-totp'}], 'remote', True, 'acme'))
+    check('nothing the page never reads: no word of os-xgs-npu, which only the menu follows', 'xgs' in got, False)
     check('the web GUI on 443 with its redirect on 80, os-caddy on 8443 and 80: the HTTP port held, not the HTTPS one',
           (got['ports']['conflict_https'], got['ports']['conflict_http']), (False, True))
 

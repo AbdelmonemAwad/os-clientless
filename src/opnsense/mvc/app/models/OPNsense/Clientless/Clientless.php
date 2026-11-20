@@ -46,12 +46,18 @@ class Clientless extends BaseModel
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
+        $said = [];
+        foreach ($messages as $message) {
+            $said[$message->getField()] = true;
+        }
         $general = $this->general;
         $enabled = (string)$general->enabled === '1';
         $domain = trim((string)$general->domain);
         $name = Address::name($domain);
         $tls = (string)$general->tls;
-        if ($domain !== '' && $name === null) {
+        /* said once: HostnameField says it of most names that are none; this, of those it takes and the
+           site could not be served at - an unspecified or multicast address, a name of digits alone */
+        if ($domain !== '' && $name === null && empty($said['general.domain'])) {
             $messages->appendMessage(new Message(
                 gettext('A name, such as remote.example.com, or an IP address.'),
                 'general.domain'

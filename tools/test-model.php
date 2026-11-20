@@ -69,9 +69,16 @@ namespace OPNsense\Base {
             $this->general = (object)self::$given;
         }
 
+        /* the fields' own checks: as for valid entries, but for those the test names */
+        public static $own = [];
+
         public function performValidation($validateFullModel = false)
         {
-            return new Messages();
+            $messages = new Messages();
+            foreach (self::$own as $field => $text) {
+                $messages->appendMessage(new Messages\Message($text, $field));
+            }
+            return $messages;
         }
     }
 }
@@ -189,8 +196,13 @@ namespace {
     check(fields(saved(['domain' => '', 'guacamole' => '', 'servers' => '', 'group' => ''])) ===
           ['general.domain', 'general.guacamole', 'general.servers', 'general.group'],
           'on with nothing given: a name, Guacamole, a server and a group asked for, each on its field');
-    check(saved(['domain' => 'remote example.com']) ===
-          [['general.domain', 'A name, such as remote.example.com, or an IP address.']], 'a name that cannot be one: said on Name');
+    check(saved(['domain' => '0.0.0.0']) ===
+          [['general.domain', 'A name, such as remote.example.com, or an IP address.']],
+          'a name HostnameField takes and the site could not be served at: said on Name');
+    BaseModel::$own = ['general.domain' => 'the field says it'];
+    check(saved(['domain' => 'remote example.com']) === [['general.domain', 'the field says it']],
+          'a name HostnameField refuses itself: said once, in its words');
+    BaseModel::$own = [];
     check(fields(saved(['guacamole' => 'http://user@192.0.2.10/'])) === ['general.guacamole'], 'Guacamole that cannot be: said on Guacamole');
     check(saved(['servers' => 'Local TOTP,Directory,RADIUS']) === [['general.servers',
           'With a one-time password required, only servers of the types Local + Timebased One Time Password and LDAP + Timebased One Time Password.']],

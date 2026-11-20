@@ -1,5 +1,4 @@
 [
- "%s addresses refused now",
  "A browser sends its credentials with every request, and a one-time password in them is good for less than a minute, so a sign-in is remembered: for 60 minutes without a request by default, 5 to 1440. Then the browser asks again.",
  "A certificate from System: Trust",
  "A name, such as remote.example.com, or an IP address.",
@@ -86,7 +85,8 @@
  "Where users come from, where that is known: requests from anywhere else are dropped before any sign-in, as an os-caddy access list drops them. None: from anywhere.",
  "With a one-time password required, only servers of the types Local + Timebased One Time Password and LDAP + Timebased One Time Password.",
  "XGS",
- "address refused for %s minutes",
+ "address refused for %s min",
+ "addresses refused now: %s",
  "asked while on",
  "bridge not running: Apply starts it",
  "bridge running · %s signed in now",

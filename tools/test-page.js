@@ -366,7 +366,7 @@ check('the sign-ins: each with what came of it, newest first', rows(), [
     [when(at - 5), 'bob', '198.51.100.8', 'refused: not in the group'],
     [when(at - 9), 'alice', '2001:db8::7', 'refused: wrong password or code'],
     [when(at - 12), '-', '198.51.100.9', 'refused: credentials that cannot be read'],
-    [when(at - 20), 'eve', '198.51.100.50', 'address refused for 15 minutes'],
+    [when(at - 20), 'eve', '198.51.100.50', 'address refused for 15 min'],
     [when(at - 30), 'alice', '198.51.100.7', 'not checked']]);
 check('the sign-ins there: the line saying there are none hidden', element('cl-none').shown, false);
 
@@ -416,7 +416,7 @@ status(with_({counts: {signins: 0, refused: 12, blocked: 40, locked: 2},
     locked: [{source: '198.51.100.50', shown: '198.51.100.50', until: at + 600, failures: 5},
         {source: '2001:db8:1:2::/64', shown: '2001:db8:1:2::5', until: at + 900, failures: 5}]}));
 check('addresses refused now: the refusals amber, how many', [cards()[3].cls, cards()[3].value, cards()[3].sub],
-    ['warn', '12', '2 addresses refused now']);
+    ['warn', '12', 'addresses refused now: 2']);
 check('and which, until when, on the sign-ins', shown('cl-locked'),
     'Refused now: 198.51.100.50 (until ' + when(at + 600) + '), 2001:db8:1:2::5 (until ' + when(at + 900) + ').');
 

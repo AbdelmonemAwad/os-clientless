@@ -185,7 +185,7 @@
 
             /* today's refusals, and the addresses refused now */
             $cards.append(card(c.locked ? 'warn' : '', 'fa-ban', "{{ lang._('Refused today') }}", count(c.refused),
-                c.locked ? plain("{{ lang._('%s addresses refused now') }}").replace('%s', count(c.locked))
+                c.locked ? plain("{{ lang._('addresses refused now: %s') }}").replace('%s', count(c.locked))
                     : "{{ lang._('no address refused now') }}"));
 
             const p = d.ports || {};
@@ -206,7 +206,7 @@
                 if (e.result === 'refused') {
                     what = reasons[e.reason] || "{{ lang._('refused') }}";
                 } else if (e.result === 'locked') {
-                    what = plain("{{ lang._('address refused for %s minutes') }}").replace('%s', number(e.reason));
+                    what = plain("{{ lang._('address refused for %s min') }}").replace('%s', number(e.reason));
                 } else if (e.result === 'error') {
                     what = "{{ lang._('not checked') }}";
                 }

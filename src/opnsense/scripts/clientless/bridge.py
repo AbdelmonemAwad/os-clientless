@@ -380,8 +380,7 @@ class Gate:
             self.counts['blocked'] += 1
             self.dirty = True
             return Answer(429, [('Retry-After', str(wait))],
-                          'Too many failed sign-ins from this address: try again in %d minutes.\n'
-                          % int(math.ceil(wait / 60.0)))
+                          'Too many failed sign-ins from this address: try again in %d s.\n' % wait)
         # its time is up: counted from nothing again
         state['until'] = 0
         state['failures'] = []

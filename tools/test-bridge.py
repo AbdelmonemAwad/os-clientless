@@ -316,6 +316,18 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a user OPNsense made during the check itself: config.xml read again, her sign-in remembered',
           (a.status, len(ch.calls), g.status()['users']), (200, 1, ['erin']))
 
+    def synced(user, pw, source):
+        """LDAP's group sync: an existing user's groups written into config.xml during the check"""
+        rewrite(path, lambda t: t.replace('<member>0</member>', '<member>0,2000</member>'))
+        ch.calls.append((user, pw, source))
+        return {'ok': True, 'user': 'alice'}
+    g.checker = synced
+    g.handle(basic('alice', '191919pw'), '198.51.100.7')
+    clock.go(3)
+    a = g.handle(basic('alice', '191919pw'), '198.51.100.7')
+    check('a user whose groups OPNsense changed during the check: config.xml read again, her sign-in kept after it',
+          (a.status, len(ch.calls)), (200, 2))
+
 with tempfile.TemporaryDirectory() as tmp:
     path = fixture(tmp, lambda t: t.replace('<expires>01/01/2026</expires>', '<expires>11/20/2026</expires>'))
     g, ch, clock = gate(tmp, path)

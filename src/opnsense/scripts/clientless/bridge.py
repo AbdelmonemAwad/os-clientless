@@ -460,9 +460,10 @@ class Gate:
                     del self.turns[key_source]
         name = str(result.get('user') or '')
         if result.get('ok') is True and USER.match(name):
-            if name not in (self.conf or {}).get('users', {}):
-                # a user OPNsense made during this very check - LDAP's automatic user creation - is in
-                # config.xml now, and its sign-in is remembered against what it is there
+            if name not in (self.conf or {}).get('users', {}) or self._stamp() != self.stamp:
+                # config.xml written during this very check - a user OPNsense made, LDAP's automatic user
+                # creation, or the groups LDAP's sync gave her: read again, so her sign-in is remembered
+                # against what she is there now
                 self.load()
             now = self.monotonic()
             with self.lock:

@@ -166,11 +166,11 @@ the servers, the group, and the certificate; the allowed networks where users co
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24 and 26:
 
-- **the bridge** - `tools/test-bridge.py`, 97 checks: Basic credentials read, and every kind that cannot
+- **the bridge** - `tools/test-bridge.py`, 98 checks: Basic credentials read, and every kind that cannot
   be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its credentials
   and address, until unused for the idle minutes or older than the lifetime; forgotten when its user
   changes in config.xml - a new password, disabled, out of the group, its expiry date passed - and all of
-  them when who may sign in changes; refused credentials answered again for a minute without a check; an
+  them when who may sign in changes; a user OPNsense makes during the check remembered at once; refused credentials answered again for a minute without a check; an
   address refused after its failures with its Retry-After and said in the audit log, counted from
   nothing once its time is up, a sign-in clearing its failures, one remembered going on; the same new
   credentials asked at once checked once; one check at a time from an address and four in all; a check
@@ -190,7 +190,7 @@ node 24 and 26:
   own `AuthenticationFactory`, `Local`, `LocalTOTP` and `TOTP` classes finding the service by its name
   and signing in a user of the group with a code and a password, refusing her password alone, a user
   outside the group, a server without a one-time password while one is required, and anyone while off;
-- **the model** - `tools/test-model.php`, 18 checks; **the page's API** - `tools/test-mvc.php`, 13
+- **the model** - `tools/test-model.php`, 19 checks; **the page's API** - `tools/test-mvc.php`, 13
   checks: Apply's order, the site, os-caddy's reload, the bridge; **the page's script** -
   `tools/test-page.js`, 31 checks, under node with a stand-in jQuery; **the installation** -
   `tools/test-install.py`, 47 checks, in a temporary root: every file laid down with its mode and taken

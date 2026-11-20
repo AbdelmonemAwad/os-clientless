@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+"""The sign-in bridge (scripts/clientless/bridge.py) and the settings it reads (settings.py), away from a
+firewall: config.xml as tools/fixtures/config.xml has it, OPNsense's check replaced by a stand-in that
+says what it was asked, and the clocks the test's own.
+
+What is checked: Basic credentials read, and every kind that cannot be - not Basic, not base64, not
+UTF-8, no colon, a user name OPNsense would not have, a line break in it, a password empty, too long or
+with a NUL; an address as a source, an IPv6 one by its /64; a sign-in checked once and remembered, by
+its credentials and its address, until it is unused for the idle minutes or older than the lifetime;
+forgotten when its user changes in config.xml - a new password, disabled, out of the group, its expiry
+date passed - and all of them when who may sign in changes; refused credentials answered again for a
+minute without a check or a count; an address refused after so many failures in the window - a 429
+with its Retry-After, said in the audit log - and counted from nothing once its time is up, a sign-in
+clearing its failures; the same new credentials asked for at once checked once; one check at a time
+from an address and four in all, a busy bridge a 503; a check that fails or says OPNsense's code
+failed a 503, never a refusal counted; nothing answered while off; the status: today's counts, a new
+day, the addresses refused now, the last events. Over its Unix socket: GET /check answered with
+REMOTE_USER and nothing else, a challenge with Basic's realm, a REMOTE_USER and an X-Forwarded-For of
+the request's own never read, two Authorization headers refused, 404 elsewhere, 405 for POST, HEAD
+without a body, two requests on one connection, the socket 0660; the check's stand-in for PHP given the
+credentials on its standard input and never on its command line; the lock, one bridge at a time; the
+serving loop's reload and stop.
+
+    python3 tools/test-bridge.py"""
+import base64
+import http.client
+import json
+import os
+import socket
+import stat
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
+import bridge                                                            # noqa: E402
+import settings                                                          # noqa: E402
+
+FIXTURE = os.path.join(HERE, 'fixtures', 'config.xml')
+failures = 0
+checks = 0
+
+
+def check(name, got, want):
+    global failures, checks
+    checks += 1
+    ok = got == want
+    failures += 0 if ok else 1
+    print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
+
+
+def basic(user, pw):
+    return 'Basic ' + base64.b64encode(('%s:%s' % (user, pw)).encode('utf-8')).decode('ascii')
+
+
+class Clock:
+    def __init__(self):
+        self.mono = 1000.0
+        self.wall = time.mktime((2026, 11, 20, 0, 30, 0, 0, 0, -1))
+
+    def monotonic(self):
+        return self.mono
+
+    def time(self):
+        return self.wall
+
+    def go(self, seconds):
+        self.mono += seconds
+        self.wall += seconds
+
+
+class Checker:
+    """OPNsense's check, standing in: an answer by password, each call written down."""
+
+    def __init__(self):
+        self.calls = []
+        self.answers = {}
+        self.block = None
+        self.running = 0
+        self.most = 0
+        self.lock = threading.Lock()
+
+    def __call__(self, user, pw, source):
+        with self.lock:
+            self.calls.append((user, pw, source))
+            self.running += 1
+            self.most = max(self.most, self.running)
+        try:
+            if self.block is not None:
+                self.block.wait(10)
+            found = self.answers.get(pw, {'ok': False, 'reason': 'password'})
+            if isinstance(found, Exception):
+                raise found
+            return dict(found)
+        finally:
+            with self.lock:
+                self.running -= 1
+
+
+logged = []
+bridge.log = lambda message, error=False, audit=False: logged.append((message, error, audit))
+
+
+def fixture(tmp, edit=None):
+    text = open(FIXTURE, encoding='utf-8').read()
+    if edit:
+        text = edit(text)
+    path = os.path.join(tmp, 'config.xml')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    return path
+
+
+def rewrite(path, edit):
+    """config.xml changed, as OPNsense writes it: its content, and its time."""
+    text = edit(open(path, encoding='utf-8').read())
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    st = os.stat(path)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 5 * 10 ** 9))
+
+
+def gate(tmp, path=None, checker=None, clock=None):
+    clock = clock or Clock()
+    checker = checker or Checker()
+    made = bridge.Gate(config=path or fixture(tmp), checker=checker, clock=clock.time, monotonic=clock.monotonic,
+                       status_path=os.path.join(tmp, 'status.json'))
+    return made, checker, clock
+
+
+def headers(answer):
+    return dict(answer.headers)
+
+
+# --- Basic credentials -----------------------------------------------------------------------------------
+
+check('no credentials: None', [bridge.credentials(v) for v in (None, '', '  ')], [None, None, None])
+check('Basic: the user and the password', bridge.credentials(basic('alice', '123456secret')), ('alice', '123456secret'))
+check('basic in small letters too, a colon in the password kept', bridge.credentials(basic('alice', 'a:b').replace('Basic', 'basic')),
+      ('alice', 'a:b'))
+check('an e-mail address as the user, a password in UTF-8', bridge.credentials(basic('alice@example.com', 'päss')),
+      ('alice@example.com', 'päss'))
+refused = {
+    'Bearer': 'Bearer abc', 'Basic alone': 'Basic', 'not base64': 'Basic !!!', 'not UTF-8': 'Basic ' + base64.b64encode(b'al:\xff\xfe').decode(),
+    'no colon': 'Basic ' + base64.b64encode(b'alice').decode(), 'no user': basic('', 'pw'), 'no password': basic('alice', ''),
+    'a line break in the user': basic('al\r\nREMOTE_USER: root', 'pw'), 'a space in the user': basic('al ice', 'pw'),
+    'a NUL in the password': basic('alice', 'p\0w'), 'a password too long': basic('alice', 'x' * 4097),
+    'a user too long': basic('a' * 321, 'pw'), 'two values': '-',
+}
+out = {}
+for what, value in refused.items():
+    try:
+        bridge.credentials(value)
+        out[what] = 'read'
+    except ValueError:
+        out[what] = 'refused'
+check('credentials that cannot be read: each refused', out, {k: 'refused' for k in refused})
+
+# --- the source of a request -----------------------------------------------------------------------------
+
+check('an IPv4 address: itself', bridge.source_of('198.51.100.7'), ('198.51.100.7', '198.51.100.7'))
+check('an IPv6 address: by its /64, shown whole', bridge.source_of('2001:db8:1:2:aaaa::7'),
+      ('2001:db8:1:2::/64', '2001:db8:1:2:aaaa::7'))
+check('IPv4-mapped: as its IPv4 address; a zone dropped', [bridge.source_of('::ffff:198.51.100.7'), bridge.source_of('fe80::1%em0')[1]],
+      [('198.51.100.7', '198.51.100.7'), 'fe80::1'])
+check('no address, or not one: one source, -', [bridge.source_of(None), bridge.source_of('caddy'), bridge.source_of('')],
+      [('-', '-')] * 3)
+
+# --- the settings ----------------------------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    conf = settings.read(fixture(tmp))
+    check('settings: read, on, the name in small letters, Guacamole read', (conf['read'], conf['enabled'], conf['site'],
+          conf['guacamole']['upstream'], conf['guacamole']['path']),
+          (True, True, {'name': 'remote.example.com', 'ip': False, 'address': 'remote.example.com'}, 'http://192.0.2.10:8080',
+           '/guacamole/'))
+    check('settings: servers in their order, a one-time password, the group by gid and its name',
+          (conf['servers'], conf['otp'], conf['group'], conf['group_name']),
+          (['Local TOTP', 'Directory TOTP'], True, '2000', 'remote'))
+    check('settings: the allowed networks, an address as its /32', conf['networks'],
+          ['198.51.100.0/24', '2001:db8:1::/48', '203.0.113.7/32'])
+    check('settings: the limits and the times', (conf['failures'], conf['lockout'], conf['idle'], conf['lifetime']),
+          (5, 15, 60, 12))
+    check('settings: the users, each with its groups', {k: (v['uid'], v['gids'], v['disabled'], v['expired'])
+                                                         for k, v in conf['users'].items()},
+          {'root': ('0', ['1999'], False, False), 'alice': ('2000', ['2000'], False, False), 'bob': ('2001', [], False, False),
+           'carol': ('2003', ['2000'], True, False), 'dave': ('2004', ['2000'], False, True)})
+    check('settings: the servers OPNsense has, the Local Database first', list(conf['known_servers']),
+          ['Local Database', 'Local TOTP', 'Directory TOTP', 'Directory', 'RADIUS'])
+    check('settings: os-caddy - on, its ports, its DNS provider, Caddy as www',
+          {k: conf['caddy'][k] for k in ('enabled', 'http_port', 'https_port', 'dns_provider', 'user', 'dns_resolvers', 'dns_delay')},
+          {'enabled': True, 'http_port': 80, 'https_port': 8443, 'dns_provider': 'cloudflare', 'user': 'www',
+           'dns_resolvers': '192.0.2.53', 'dns_delay': '30'})
+    check('settings: the web GUI on 443 by default, with its redirect on 80', conf['webgui'],
+          {'protocol': 'https', 'port': 443, 'redirect': True})
+    check('settings: no certificate read without being asked', conf['cert'], None)
+    bad = settings.read(fixture(tmp, lambda t: t.replace('<failures>5</failures>', '<failures>99</failures>')
+                                .replace('<idle>60</idle>', '<idle>x</idle>').replace('<tls>acme</tls>', '<tls>other</tls>')
+                                .replace('<otp>1</otp>', '<otp>0</otp>')))
+    check('settings: a value out of its bounds or not a number its default; a TLS mode unknown, acme; otp off read',
+          (bad['failures'], bad['idle'], bad['tls'], bad['otp']), (5, 60, 'acme', False))
+    gone = settings.read(os.path.join(tmp, 'nothing.xml'))
+    check('settings: no config.xml - not read, off', (gone['read'], gone['enabled']), (False, False))
+    half = settings.read(fixture(tmp, lambda t: t[:len(t) // 2]))
+    check('settings: a config.xml that does not parse - not read, off', (half['read'], half['enabled']), (False, False))
+    check('settings.py enabled: what the installer reads', __import__('subprocess').run(
+        [sys.executable, os.path.join(ROOT, 'src/opnsense/scripts/clientless/settings.py')], capture_output=True,
+        text=True).returncode, 2)
+
+# --- a sign-in, checked once and remembered ----------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['123456good'] = {'ok': True, 'user': 'alice'}
+    a = g.handle(None, '198.51.100.7')
+    check('no credentials: 401 with Basic\'s challenge and its realm, nothing checked',
+          (a.status, headers(a).get('WWW-Authenticate'), ch.calls),
+          (401, 'Basic realm="Clientless Access", charset="UTF-8"', []))
+    a = g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('the right credentials: 200 with REMOTE_USER alone, checked once, as given', (a.status, a.headers, ch.calls),
+          (200, [('REMOTE_USER', 'alice')], [('alice', '123456good', '198.51.100.7')]))
+    a = g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('the same again: remembered, not checked again', (a.status, len(ch.calls)), (200, 1))
+    a = g.handle(basic('alice', '123456good'), '198.51.100.8')
+    check('the same credentials from another address: checked again', (a.status, len(ch.calls)), (200, 2))
+    ch.answers['654321good'] = {'ok': True, 'user': 'alice'}
+    g.handle(basic('alice', '654321good'), '2001:db8:1:2::10')
+    a = g.handle(basic('alice', '654321good'), '2001:db8:1:2:ffff::99')
+    check('IPv6: another address of the same /64 is the same source', (a.status, len(ch.calls)), (200, 3))
+    clock.go(60 * 60 - 1)
+    a = g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('unused for just under the idle minutes: still remembered', (a.status, len(ch.calls)), (200, 3))
+    clock.go(60 * 60 + 1)
+    g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('unused for longer than the idle minutes: checked again', len(ch.calls), 4)
+    for _ in range(24):
+        clock.go(30 * 60)
+        g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('used every half hour for 12 hours: still remembered', len(ch.calls), 4)
+    clock.go(30 * 60)
+    g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('once older than the lifetime, 12 hours: checked again', len(ch.calls), 5)
+    st = g.status()
+    check('the status: today\'s sign-ins, who is remembered', (st['signins'], st['refused'], st['users'], st['remembered']),
+          (5, 0, ['alice'], 1))
+    check('the status: the last event first, a sign-in, its user and address',
+          {k: st['recent'][0][k] for k in ('result', 'user', 'source')}, {'result': 'in', 'user': 'alice', 'source': '198.51.100.7'})
+    # the password never reaches the status
+    check('the status: no password in it', '123456good' in json.dumps(st), False)
+
+# --- forgotten when config.xml changes ---------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = fixture(tmp)
+    g, ch, clock = gate(tmp, path)
+    ch.answers['111111pw'] = {'ok': True, 'user': 'alice'}
+    ch.answers['222222pw'] = {'ok': True, 'user': 'root'}
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    rewrite(path, lambda t: t.replace('fixture.bob.fixture.bob', 'fixture.bob.changed.bob'))
+    clock.go(3)
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('another user changed: alice still remembered', len(ch.calls), 2)
+    rewrite(path, lambda t: t.replace('fixture.alice.fixture.alice', 'fixture.alice.changed.alice'))
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('within CONFIG_EVERY seconds config.xml is not looked at again', len(ch.calls), 2)
+    clock.go(3)
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('alice\'s password changed: her sign-in forgotten and checked again; root\'s kept', len(ch.calls), 3)
+    rewrite(path, lambda t: t.replace('<member>2000,2003</member>', '<member>2003</member>'))
+    clock.go(3)
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('alice out of the group: forgotten, checked again', len(ch.calls), 4)
+    rewrite(path, lambda t: t.replace('<uid>2000</uid>\n      <password>', '<uid>2000</uid>\n      <disabled>1</disabled>\n      <password>'))
+    clock.go(3)
+    g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('alice disabled: forgotten, checked again', len(ch.calls), 5)
+    rewrite(path, lambda t: t.replace('<servers>Local TOTP,Directory TOTP</servers>', '<servers>Local TOTP</servers>'))
+    clock.go(3)
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('the servers of Settings changed: every sign-in forgotten', (len(ch.calls), g.status()['remembered']), (6, 1))
+    rewrite(path, lambda t: t.replace('<type>totp</type>\n      <name>Local TOTP</name>\n      <otpLength>6</otpLength>',
+                                      '<type>totp</type>\n      <name>Local TOTP</name>\n      <otpLength>8</otpLength>'))
+    clock.go(3)
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('a chosen server\'s own settings changed: forgotten', len(ch.calls), 7)
+    os.remove(path)
+    clock.go(3)
+    a = g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('config.xml gone for a moment: the last reading stands', (a.status, len(ch.calls)), (200, 7))
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = fixture(tmp, lambda t: t.replace('<expires>01/01/2026</expires>', '<expires>11/20/2026</expires>'))
+    g, ch, clock = gate(tmp, path)
+    ch.answers['333333pw'] = {'ok': True, 'user': 'dave'}
+    g.handle(basic('dave', '333333pw'), '198.51.100.7')
+    clock.go(3600)
+    g.handle(basic('dave', '333333pw'), '198.51.100.7')
+    check('a user whose expiry date is today: remembered', len(ch.calls), 1)
+    clock.go(86400)
+    g.handle(basic('dave', '333333pw'), '198.51.100.7')
+    check('the day after it passed: forgotten, checked again', len(ch.calls), 2)
+
+# --- refusals, and the addresses refused ---------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    del logged[:]
+    a = g.handle(basic('alice', 'wrong0'), '198.51.100.50')
+    check('wrong credentials: 401 with the challenge, counted, why kept', (a.status, 'WWW-Authenticate' in headers(a),
+          g.status()['refused'], g.status()['recent'][0]['reason']), (401, True, 1, 'password'))
+    a = g.handle(basic('alice', 'wrong0'), '198.51.100.50')
+    check('the same wrong credentials within a minute: 401, not checked, not counted', (a.status, len(ch.calls),
+          g.status()['refused']), (401, 1, 1))
+    clock.go(61)
+    g.handle(basic('alice', 'wrong0'), '198.51.100.50')
+    check('after a minute: checked and counted again', (len(ch.calls), g.status()['refused']), (2, 2))
+    for n in range(1, 4):
+        a = g.handle(basic('alice', 'wrong%d' % n), '198.51.100.50')
+    check('the fifth failure in the window: still a 401 itself', a.status, 401)
+    a = g.handle(basic('alice', 'anything'), '198.51.100.50')
+    check('then the address refused: 429, Retry-After the 15 minutes, nothing checked',
+          (a.status, headers(a).get('Retry-After'), len(ch.calls)), (429, '900', 5))
+    check('said once in the audit log, with the address and the numbers', [m for m in logged if m[2]],
+          [('Clientless Access: 198.51.100.50 refused for 15 minutes after 5 failed sign-ins', True, True)])
+    st = g.status()
+    check('the status: refused now, until when, blocked counted; the event', (len(st['locked']), st['locked'][0]['shown'],
+          st['locked'][0]['until'] - int(clock.wall), st['blocked'], st['recent'][0]['result']),
+          (1, '198.51.100.50', 900, 1, 'locked'))
+    ch.answers['444444pw'] = {'ok': True, 'user': 'alice'}
+    a = g.handle(basic('alice', '444444pw'), '198.51.100.50')
+    check('the right credentials from a refused address: 429 all the same', a.status, 429)
+    a = g.handle(basic('alice', '444444pw'), '198.51.100.51')
+    check('from another address: signed in', a.status, 200)
+    clock.go(15 * 60 + 1)
+    a = g.handle(basic('alice', '444444pw'), '198.51.100.50')
+    check('its time up: the address counted from nothing, signed in', (a.status, g.status()['locked']), (200, []))
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['555555pw'] = {'ok': True, 'user': 'alice'}
+    for n in range(4):
+        g.handle(basic('alice', 'bad%d' % n), '198.51.100.60')
+    g.handle(basic('alice', '555555pw'), '198.51.100.60')
+    for n in range(4):
+        g.handle(basic('alice', 'worse%d' % n), '198.51.100.60')
+    check('a sign-in clears its address\'s failures: four more are not yet five', g.status()['locked'], [])
+    clock.go(15 * 60 + 1)
+    for n in range(4):
+        g.handle(basic('alice', 'later%d' % n), '198.51.100.60')
+    check('failures older than the window not counted', g.status()['locked'], [])
+    del logged[:]
+    a = g.handle('Basic !!!', '198.51.100.61')
+    check('credentials that cannot be read: a 401, counted, said in the audit log',
+          (a.status, g.status()['recent'][0]['reason'], [m[0].split(':')[0] for m in logged if m[2]]),
+          (401, 'malformed', ["Clientless Access authentication error for '-' from 198.51.100.61"]))
+    check('and no check run for them', [c for c in ch.calls if c[2] == '198.51.100.61'], [])
+    ch.answers['wrongone'] = {'ok': False, 'reason': 'group'}
+    g.handle(basic('bob', 'wrongone'), '198.51.100.62')
+    check('a user outside the group: refused, its reason kept', g.status()['recent'][0]['reason'], 'group')
+
+# --- off, and checks that cannot be made -----------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp, fixture(tmp, lambda t: t.replace('<enabled>1</enabled>\n        <domain>', '<enabled>0</enabled>\n        <domain>')))
+    a = g.handle(basic('alice', '123456good'), '198.51.100.7')
+    check('off: 503, nothing checked, nothing counted', (a.status, ch.calls, g.status()['refused']), (503, [], 0))
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    del logged[:]
+    for what, error in (('a timeout', __import__('subprocess').TimeoutExpired(['php'], 30)),
+                        ('PHP not there', FileNotFoundError(2, 'No such file or directory')),
+                        ('no answer', ValueError('no answer from authcheck.php (exit 255)'))):
+        ch.answers['666666pw'] = error
+        a = g.handle(basic('alice', '666666pw'), '198.51.100.7')
+        check('the check failing - %s: 503 with Retry-After, not a refusal' % what,
+              (a.status, headers(a).get('Retry-After'), g.status()['refused']), (503, '5', 0))
+    check('the error kept for the page, said in the system log', (g.status()['error']['code'], g.status()['error']['detail'],
+          len([m for m in logged if not m[2]])), ('check', 'no answer from authcheck.php (exit 255)', 3))
+    ch.answers['666666pw'] = {'ok': False, 'reason': 'error', 'error': 'Error'}
+    a = g.handle(basic('alice', '666666pw'), '198.51.100.7')
+    check('OPNsense\'s code failing on its way (reason error): 503, not counted', (a.status, g.status()['refused']), (503, 0))
+    ch.answers['777777pw'] = {'ok': True, 'user': 'alice\r\nX: y'}
+    a = g.handle(basic('alice', '777777pw'), '198.51.100.7')
+    check('a user name that could end a header line is never answered with', a.status, 401)
+    ch.answers['888888pw'] = {'ok': True, 'user': 'alice'}
+    a = g.handle(basic('alice', '888888pw'), '198.51.100.7')
+    check('the next sign-in clears the error', (a.status, g.status()['error']), (200, None))
+
+# --- at once: the same credentials, one address, four checks ---------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['999999pw'] = {'ok': True, 'user': 'alice'}
+    ch.block = threading.Event()
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(g.handle(basic('alice', '999999pw'), '198.51.100.7').status))
+               for _ in range(6)]
+    for t in threads:
+        t.start()
+    time.sleep(0.5)
+    ch.block.set()
+    for t in threads:
+        t.join(10)
+    check('the same new credentials six times at once: checked once, every one signed in', (len(ch.calls), sorted(results)),
+          (1, [200] * 6))
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.block = threading.Event()
+    threads = [threading.Thread(target=g.handle, args=(basic('alice', 'try%d' % n), '198.51.100.70')) for n in range(3)]
+    for t in threads:
+        t.start()
+    time.sleep(0.5)
+    ch.block.set()
+    for t in threads:
+        t.join(10)
+    check('three credentials from one address at once: checked one after another', (len(ch.calls), ch.most), (3, 1))
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.block = threading.Event()
+    kept = bridge.WAIT
+    bridge.WAIT = 0.5
+    results = []
+    threads = [threading.Thread(target=lambda n=n: results.append(g.handle(basic('alice', 'p%d' % n), '198.51.100.%d' % (80 + n)).status))
+               for n in range(5)]
+    for t in threads:
+        t.start()
+    time.sleep(1.5)
+    ch.block.set()
+    for t in threads:
+        t.join(10)
+    bridge.WAIT = kept
+    check('five addresses at once: four checks run together, the fifth waits for one and is told to try again',
+          (ch.most, sorted(results)), (4, [401, 401, 401, 401, 503]))
+
+# --- the status ----------------------------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['121212pw'] = {'ok': True, 'user': 'alice'}
+    g.handle(basic('alice', '121212pw'), '198.51.100.7')
+    g.handle(basic('bob', 'nope'), '198.51.100.8')
+    g.keep()
+    path = os.path.join(tmp, 'status.json')
+    st = json.load(open(path))
+    check('status.json: written, 0640, today\'s counts and the day', (stat.S_IMODE(os.stat(path).st_mode), st['signins'],
+          st['refused'], st['day']), (0o640, 1, 1, time.strftime('%Y-%m-%d', time.localtime(clock.wall))))
+    mtime = os.stat(path).st_mtime_ns
+    g.handle(basic('alice', '121212pw'), '198.51.100.7')
+    g.keep()
+    check('a request remembered changes nothing: not written again', os.stat(path).st_mtime_ns, mtime)
+    clock.go(31)
+    g.keep()
+    check('written again after 30 s all the same', json.load(open(path))['at'], int(clock.wall))
+    clock.go(86400)
+    check('a new day: the counts from nothing, the events kept', (g.status()['signins'], g.status()['refused'],
+          len(g.status()['recent'])), (0, 0, 2))
+    kept = bridge.KEEP
+    bridge.KEEP = 3
+    for n in range(5):
+        ch.answers['1%05d' % n] = {'ok': True, 'user': 'alice'}
+        g.handle(basic('alice', '1%05d' % n), '198.51.100.%d' % (100 + n))
+    bridge.KEEP = kept
+    check('at most KEEP sign-ins remembered', g.status()['remembered'], 3)
+
+# --- over the socket -------------------------------------------------------------------------------------
+
+
+class UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path):
+        http.client.HTTPConnection.__init__(self, 'localhost', timeout=10)
+        self.path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(self.path)
+
+
+def ask(path, method='GET', url='/check', head=None):
+    connection = UnixConnection(path)
+    connection.putrequest(method, url, skip_accept_encoding=True)
+    for name, value in (head or []):
+        connection.putheader(name, value)
+    connection.endheaders()
+    response = connection.getresponse()
+    body = response.read()
+    found = [(k, v) for k, v in response.getheaders() if k not in ('Date', 'Server')]
+    connection.close()
+    return response.status, found, body
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    g, ch, clock = gate(tmp)
+    ch.answers['131313pw'] = {'ok': True, 'user': 'alice'}
+    sock = os.path.join(tmp, 'run', 'bridge.sock')
+    stop, again = [], []
+    loaded = []
+    real_load = g.load
+    g.load = lambda: (loaded.append(1), real_load())[1]
+    serving = threading.Thread(target=bridge.serve, args=(g, sock, stop, again), kwargs={'sleep': lambda s: time.sleep(0.05)})
+    serving.start()
+    for _ in range(100):
+        if os.path.exists(sock):
+            break
+        time.sleep(0.05)
+    check('the socket: there, 0660', stat.S_IMODE(os.stat(sock).st_mode), 0o660)
+    status, found, body = ask(sock, head=[('Authorization', basic('alice', '131313pw')), ('X-Clientless-Client', '198.51.100.7'),
+                                          ('REMOTE_USER', 'root'), ('X-Forwarded-For', '203.0.113.99')])
+    check('GET /check, right credentials, a REMOTE_USER of the request\'s own: 200, REMOTE_USER the user signed in, no body',
+          (status, found, body), (200, [('REMOTE_USER', 'alice'), ('Cache-Control', 'no-store'), ('Content-Length', '0')], b''))
+    check('the source taken from X-Clientless-Client, never X-Forwarded-For', ch.calls[-1][2], '198.51.100.7')
+    status, found, body = ask(sock, head=[('REMOTE_USER', 'root'), ('X-Clientless-Client', '198.51.100.7')])
+    check('a REMOTE_USER and no credentials: the challenge, never signed in', (status, dict(found).get('WWW-Authenticate'),
+          'REMOTE_USER' in dict(found)), (401, 'Basic realm="Clientless Access", charset="UTF-8"', False))
+    status, found, body = ask(sock, head=[('Authorization', basic('alice', '131313pw')), ('Authorization', basic('root', 'x')),
+                                          ('X-Clientless-Client', '198.51.100.9')])
+    check('two Authorization headers: read as credentials that cannot be read', (status, g.status()['recent'][0]['reason']),
+          (401, 'malformed'))
+    check('anywhere but /check: 404; POST: 405 with Allow', [ask(sock, url='/')[0], ask(sock, 'POST')[0],
+                                                             dict(ask(sock, 'POST')[1]).get('Allow')], [404, 405, 'GET, HEAD'])
+    status, found, body = ask(sock, 'HEAD', head=[('X-Clientless-Client', '198.51.100.7')])
+    check('HEAD: the answer without its body', (status, body), (401, b''))
+    connection = UnixConnection(sock)
+    statuses = []
+    for _ in range(2):
+        connection.request('GET', '/check', headers={'Authorization': basic('alice', '131313pw'), 'X-Clientless-Client': '198.51.100.7'})
+        response = connection.getresponse()
+        response.read()
+        statuses.append(response.status)
+    connection.close()
+    check('two requests on one connection, as Caddy keeps it', statuses, [200, 200])
+    again.append(1)
+    time.sleep(0.5)
+    check('a SIGHUP\'s mark: config.xml read again', len(loaded) >= 1, True)
+    stop.append(1)
+    serving.join(10)
+    check('stopped: the socket gone, the status written', (os.path.exists(sock), os.path.exists(os.path.join(tmp, 'status.json'))),
+          (False, True))
+
+# --- authcheck.php, as the bridge runs it --------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    php = os.path.join(tmp, 'php')
+    seen = os.path.join(tmp, 'seen')
+    with open(php, 'w') as handle:
+        handle.write('#!/bin/sh\necho "$@" > %s.args\ncat > %s.stdin\necho \'a notice PHP printed first\'\n'
+                     'echo \'{"ok": true, "user": "alice"}\'\n' % (seen, seen))
+    os.chmod(php, 0o755)
+    kept = (bridge.PHP, bridge.CHECK)
+    bridge.PHP, bridge.CHECK = php, '/usr/local/opnsense/scripts/clientless/authcheck.php'
+    got = bridge.run_check('alice', '141414pw', '198.51.100.7')
+    check('run_check: the answer read from the last JSON line', got, {'ok': True, 'user': 'alice'})
+    check('the credentials on its standard input, never on its command line',
+          (json.load(open(seen + '.stdin')), open(seen + '.args').read().strip()),
+          ({'user': 'alice', 'password': '141414pw', 'source': '198.51.100.7'}, '/usr/local/opnsense/scripts/clientless/authcheck.php'))
+    with open(php, 'w') as handle:
+        handle.write('#!/bin/sh\necho "PHP Fatal error"\nexit 255\n')
+    try:
+        bridge.run_check('alice', 'pw', '198.51.100.7')
+        got = 'answered'
+    except ValueError as exc:
+        got = str(exc)
+    check('no JSON from it: ValueError, with its exit', got, 'no answer from authcheck.php (exit 255)')
+    bridge.PHP, bridge.CHECK = kept
+
+# --- the lock ----------------------------------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    lock = os.path.join(tmp, 'bridge.lock')
+    held = bridge.hold(lock)
+    check('the lock: taken, its holder\'s pid in it', (held is not None, bridge.holder(lock)), (True, os.getpid()))
+    if bridge.fcntl is not None:
+        del logged[:]
+        check('a second bridge started by hand: ends at once, said', (bridge.take_lock(lock, False, lambda: False),
+              [m[0] for m in logged]), (None, ['another bridge is running (pid %d): this one ends' % os.getpid()]))
+        waits = []
+        check('the service\'s waits, until it is asked to stop', bridge.take_lock(lock, True, lambda: len(waits) >= 3,
+                                                                                  sleep=lambda s: waits.append(s)), None)
+        check('waiting a second at a time', waits, [1.0, 1.0, 1.0])
+    held.close()
+    check('the lock taken again once the first ended', bridge.hold(lock) is not None, True)
+
+check('bridge.py without run: its usage, 2', bridge.main(['bridge.py']), 2)
+print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
+sys.exit(1 if failures else 0)

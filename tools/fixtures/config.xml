@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+
+    A config.xml as OPNsense 26.7 keeps the parts Clientless Access reads: its own settings, the users,
+    groups and authentication servers, os-caddy's General Settings, the web GUI and two certificates
+    with their authorities. Every address is a documentation one; the password hashes, seeds and the
+    certificates are stand-ins, never real ones.
+-->
+<opnsense>
+  <system>
+    <webgui>
+      <protocol>https</protocol>
+      <port/>
+    </webgui>
+    <group>
+      <name>admins</name>
+      <gid>1999</gid>
+      <member>0</member>
+    </group>
+    <group>
+      <name>remote</name>
+      <gid>2000</gid>
+      <member>2000,2003</member>
+      <member>2004</member>
+    </group>
+    <user>
+      <name>root</name>
+      <uid>0</uid>
+      <password>$2y$11$fixture.fixture.fixture.fixture.fixture.fixtur</password>
+    </user>
+    <user>
+      <name>alice</name>
+      <uid>2000</uid>
+      <password>$2y$11$fixture.alice.fixture.alice.fixture.alice.fixt</password>
+      <otp_seed>GEZDGNBVGY3TQOJQ</otp_seed>
+    </user>
+    <user>
+      <name>bob</name>
+      <uid>2001</uid>
+      <password>$2y$11$fixture.bob.fixture.bob.fixture.bob.fixture.bob</password>
+    </user>
+    <user>
+      <name>carol</name>
+      <uid>2003</uid>
+      <disabled>1</disabled>
+      <password>$2y$11$fixture.carol.fixture.carol.fixture.carol.fixt</password>
+    </user>
+    <user>
+      <name>dave</name>
+      <uid>2004</uid>
+      <expires>01/01/2026</expires>
+      <password>$2y$11$fixture.dave.fixture.dave.fixture.dave.fixture</password>
+    </user>
+    <authserver>
+      <type>totp</type>
+      <name>Local TOTP</name>
+      <otpLength>6</otpLength>
+    </authserver>
+    <authserver>
+      <type>ldap-totp</type>
+      <name>Directory TOTP</name>
+      <host>198.51.100.20</host>
+    </authserver>
+    <authserver>
+      <type>ldap</type>
+      <name>Directory</name>
+      <host>198.51.100.20</host>
+    </authserver>
+    <authserver>
+      <type>radius</type>
+      <name>RADIUS</name>
+      <host>198.51.100.21</host>
+    </authserver>
+  </system>
+  <OPNsense>
+    <Clientless>
+      <general>
+        <enabled>1</enabled>
+        <domain>Remote.Example.com</domain>
+        <guacamole>http://192.0.2.10:8080/guacamole/</guacamole>
+        <servers>Local TOTP,Directory TOTP</servers>
+        <otp>1</otp>
+        <group>2000</group>
+        <networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>
+        <tls>acme</tls>
+        <certificate/>
+        <failures>5</failures>
+        <lockout>15</lockout>
+        <idle>60</idle>
+        <lifetime>12</lifetime>
+      </general>
+    </Clientless>
+    <caddy>
+      <general>
+        <enabled>1</enabled>
+        <HttpPort/>
+        <HttpsPort>8443</HttpsPort>
+        <TlsDnsProvider>cloudflare</TlsDnsProvider>
+        <TlsDnsApiKey>fixture-token-0123</TlsDnsApiKey>
+        <TlsDnsPropagationResolvers>192.0.2.53</TlsDnsPropagationResolvers>
+        <TlsDnsPropagationDelay>30</TlsDnsPropagationDelay>
+        <DisableSuperuser>1</DisableSuperuser>
+      </general>
+    </caddy>
+  </OPNsense>
+  <ca>
+    <refid>ca-root</refid>
+    <descr>Fixture root</descr>
+    <crt>RklYVFVSRSBST09UIEFVVEhPUklUWQ==</crt>
+  </ca>
+  <ca>
+    <refid>ca-lab</refid>
+    <descr>Fixture authority</descr>
+    <caref>ca-root</caref>
+    <crt>RklYVFVSRSBBVVRIT1JJVFk=</crt>
+  </ca>
+  <cert>
+    <refid>cert-one</refid>
+    <descr>Remote access</descr>
+    <caref>ca-lab</caref>
+    <crt>RklYVFVSRSBDRVJUSUZJQ0FURSBPTkU=</crt>
+    <prv>RklYVFVSRSBLRVkgT05F</prv>
+  </cert>
+  <cert>
+    <refid>cert-two</refid>
+    <descr>Imported, no key</descr>
+    <crt>RklYVFVSRSBDRVJUSUZJQ0FURSBUV08=</crt>
+  </cert>
+</opnsense>

@@ -15,15 +15,16 @@ what dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a p
 gives GNU's mktemp; and install's -o root -g wheel or www, which a test run by anyone cannot take, is
 left out by a stand-in.
 
-What is checked is what the scripts do: which files are laid down with which modes, where the menu goes,
-that nothing is copied when a file has a syntax error, os-caddy installed where it is not and marked so -
-or said when it cannot be - the site's Apply and os-caddy's own reload only where the site changed, the
-bridge stopped while off and started again on the code just copied while on, configd told, the page as
-PHP compiled it thrown away and no other page's, the bridge started and stopped by the rc script and a
-pidfile believed only when its process is the bridge's, the bridge stopped and the site taken away -
-os-caddy reloaded - before the files go, nothing of the plugin left by the removal and by the
-package's, os-caddy never removed, the package refused without os-caddy, nothing done by the old package
-in an upgrade, and every configd action the scripts ask for in the plugin's actions file or os-caddy's.
+What is checked is what the scripts do: which files are laid down with which modes, where the menu goes, that
+nothing is copied when a file has a syntax error, os-caddy installed where its version marker is not -
+os-caddy-devel's counts - and marked so - or said when it cannot be - the site's Apply and os-caddy's own
+reload only where the site changed, the bridge stopped while off and started again on the code just copied
+while on, configd told, the page as PHP compiled it thrown away and no other page's, the bridge started and
+stopped by the rc script and a pidfile believed only when its process is the bridge's, the bridge stopped and
+the site taken away - os-caddy reloaded - before the files go, nothing of the plugin left by the removal and
+by the package's, os-caddy never removed and the removal saying when install.sh installed it, the package
+refused without os-caddy, nothing done by the old package in an upgrade, and every configd action the scripts
+ask for in the plugin's actions file or os-caddy's.
 
     python3 tools/test-install.py"""
 import os
@@ -113,10 +114,12 @@ class Box:
         self.stub('configctl', 'echo "configctl $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\n'
                                'if [ "$*" = "clientless apply" ]; then cat %s; else echo OK; fi' % (hook, log, self.apply))
         self.stub('service', 'echo "service $*" >> %s' % log)
-        # pkg: os-caddy installed while %s/os-caddy is there; installable while %s/repo is
+        # pkg: os-caddy installed while %s/os-caddy is there; installable while %s/repo is - and once
+        # installed, its version marker laid down, as os-caddy's package lays it down
         self.stub('pkg', 'echo "pkg $*" >> %s\ncase "$*" in\n"info -e os-caddy") [ -f %s/os-caddy ] ;;\n'
-                         '"install -y os-caddy") [ -f %s/repo ] && touch %s/os-caddy ;;\n*) exit 1 ;;\nesac'
-                  % (log, self.pkg, self.pkg, self.pkg))
+                         '"install -y os-caddy") [ -f %s/repo ] && touch %s/os-caddy && mkdir -p %s && touch %s ;;\n'
+                         '*) exit 1 ;;\nesac'
+                  % (log, self.pkg, self.pkg, self.pkg, os.path.dirname(self.fake + CADDY), self.fake + CADDY))
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
@@ -137,13 +140,19 @@ class Box:
     def applied(self, text):
         self.write(self.apply, text + '\n')
 
-    def caddy(self, installed, installable=True):
+    def caddy(self, installed, installable=True, devel=False):
+        """os-caddy installed or not, installable or not; or os-caddy-devel installed - pkg knows no
+        os-caddy then, and the version marker is there all the same."""
         for name, on in (('os-caddy', installed), ('repo', installable)):
             path = os.path.join(self.pkg, name)
             if on:
                 open(path, 'w').close()
             elif os.path.exists(path):
                 os.remove(path)
+        if installed or devel:
+            self.write(self.fake + CADDY, '{}')
+        elif os.path.exists(self.fake + CADDY):
+            os.remove(self.fake + CADDY)
 
     def stub(self, name, body, real=None):
         path = os.path.join(self.bin, name)
@@ -235,6 +244,7 @@ with tempfile.TemporaryDirectory() as tmp:
           'order="72"' in menu_xgs), (0, 'xgs', menu_xgs, True))
     os.remove(box.fake + XGS)
     shutil.rmtree(box.fake + LOCAL)
+    box.caddy(True)
 
     # install.sh: nothing copied when a file of the tree has a syntax error
     for broken, bad in (('src/opnsense/mvc/app/library/OPNsense/Auth/Services/Clientless.php',
@@ -263,7 +273,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: every file of src/ laid down, and nothing else', laid, source_files())
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), box.there(CACHES)), (menu_own, []))
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
-    check('install.sh, os-caddy there: pkg only asked whether it is', box.called('pkg'), ['pkg info -e os-caddy'])
+    check('install.sh, os-caddy there - its version marker - pkg not asked', box.called('pkg'), [])
     check('install.sh, off: configd restarted, the site\'s Apply, no reload of os-caddy as nothing changed, the bridge stopped',
           box.called('service') + box.called('configctl'),
           ['service configd restart', 'configctl clientless apply hook=yes', 'configctl clientless stop hook=yes'])
@@ -299,9 +309,14 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('install/install.sh')
     check('install.sh, os-caddy not there: installed by pkg, marked, said', (rc, box.called('pkg'),
           box.read(SHARE + '/caddy-installed'), 'os-caddy installed from OPNsense\'s repository' in out),
-          (0, ['pkg info -e os-caddy', 'pkg install -y os-caddy'], 'installed by install/install.sh\n', True))
-    box.caddy(False, installable=False)
+          (0, ['pkg install -y os-caddy'], 'installed by install/install.sh\n', True))
     os.remove(box.fake + SHARE + '/caddy-installed')
+    box.caddy(False, devel=True)
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh, os-caddy-devel there - pkg knows no os-caddy, its version marker is there: os-caddy not installed over it',
+          (rc, box.called('pkg'), box.there([SHARE + '/caddy-installed'])), (0, [], []))
+    box.caddy(False, installable=False)
     rc, out = box.run('install/install.sh')
     check('install.sh, os-caddy not installable: said, the plugin installed all the same, nothing marked',
           (rc, 'could not be installed (pkg install os-caddy)' in out, box.there([SHARE + '/caddy-installed'])), (0, True, []))
@@ -397,6 +412,12 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh again, nothing there: ends 0, os-caddy not reloaded', (rc, box.called('configctl')), (0, []))
+    box.write(box.fake + SHARE + '/caddy-installed', 'installed by install/install.sh\n')
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh where install.sh installed os-caddy: said in its last line, its record gone with the rest',
+          (out.strip().splitlines()[-1], box.there([SHARE])),
+          ('Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed (install/install.sh '
+           'installed it: System: Firmware: Plugins removes it where nothing else needs it)', []))
 
     # the package: refused without os-caddy; pkg lays down the files of src/; post-install does the Apply;
     # the old package's scripts do nothing in an upgrade; a removal: the bridge stopped and the site taken

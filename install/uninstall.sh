@@ -40,6 +40,11 @@ rm -rf /usr/local/opnsense/mvc/app/models/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/controllers/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/views/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/library/OPNsense/Clientless
+# whether install/install.sh installed os-caddy, said in the last line once its record is gone
+CADDY_NOTE=
+if [ -f /usr/local/share/os-clientless/caddy-installed ]; then
+    CADDY_NOTE=" (install/install.sh installed it: System: Firmware: Plugins removes it where nothing else needs it)"
+fi
 rm -rf /usr/local/share/os-clientless
 # what the bridge last did, the result of the last Apply; its socket and its pidfiles if it had to be killed
 rm -rf /var/db/os-clientless /var/run/os-clientless
@@ -51,4 +56,4 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_clientless_*' -delete 2> /dev/null || true
 
-echo "Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed"
+echo "Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed${CADDY_NOTE}"

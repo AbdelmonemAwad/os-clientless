@@ -30,9 +30,11 @@ trap - EXIT
 
 # os-caddy, which serves the site: installed here when it is not there, and marked so. It is never
 # taken away by this plugin's removal - it has settings and a page of its own, and may serve more than
-# this site by then. Without it the page says so, and no site is written.
+# this site by then. Without it the page says so, and no site is written. Whether it is there is its
+# version marker, as pkg/pre-install.sh, settings.py and the page ask it: os-caddy-devel lays it down
+# too, and is not to have os-caddy installed over it.
 install -d -m 0755 /usr/local/share/os-clientless
-if ! pkg info -e os-caddy > /dev/null 2>&1; then
+if [ ! -f /usr/local/opnsense/version/caddy ]; then
     if pkg install -y os-caddy > /dev/null 2>&1; then
         echo "installed by install/install.sh" > /usr/local/share/os-clientless/caddy-installed
         echo "os-caddy installed from OPNsense's repository, off until it is turned on in Services: Caddy: General Settings."

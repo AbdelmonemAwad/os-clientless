@@ -63,7 +63,10 @@ by default:
   `clientless`, started at boot while on. It answers on a Unix socket in `/var/run/os-clientless`, which
   only the user os-caddy runs Caddy as can reach: root alone (0600) with Caddy as root, os-caddy's
   default, and the group www too (0660) with os-caddy's System User www - every program running as www,
-  Caddy among them - followed when that user changes; no port on the firewall is taken. For each
+  Caddy among them - followed within seconds when that setting changes. os-caddy's own help has Caddy
+  turned off and on again, each with Apply, for such a change: a Caddy left running as www after the
+  setting went back to root is refused by the socket until it starts again. No port on the firewall is
+  taken. For each
   request it is given the browser's Basic credentials and the address the
   request came from (Caddy's `{client_ip}`), and answers 200 with `REMOTE_USER`, or a Basic challenge,
   or 429 while the address is refused, or 503 when the check cannot be made now; it never reads a

@@ -100,7 +100,8 @@
         }
 
         /* the quiet lines under the cards, each shown only when it has something to say */
-        const LINES = ['#cl-address', '#cl-wan', '#cl-trust', '#cl-https', '#cl-http', '#cl-otp', '#cl-auto', '#cl-error', '#cl-locked'];
+        const LINES = ['#cl-address', '#cl-wan', '#cl-trust', '#cl-https', '#cl-http', '#cl-otp', '#cl-acme', '#cl-auto', '#cl-error',
+            '#cl-locked'];
 
         function line(id, text) {
             const $line = $(id);
@@ -200,8 +201,20 @@
             line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', number(p.https)) : '');
             line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', number(p.http)) : '');
             line('#cl-otp', on && !d.otp ? plain("{{ lang._('A password alone signs in: no one-time password is asked.') }}") : '');
-            line('#cl-auto', on && caddy.installed && caddy.auto_https === 'off' && d.tls !== 'certificate' ?
-                plain("{{ lang._('os-caddy\'s Auto HTTPS is off: Caddy gets no certificate for this name.') }}") : '');
+            /* an ACME authority sends its challenges to ports 80 and 443 of the name (RFC 8555 8.3, RFC 8737 3):
+               with os-caddy on neither, Caddy's own challenges cannot be answered */
+            line('#cl-acme', on && caddy.installed && d.tls === 'acme' && p.http !== 80 && p.https !== 443 ?
+                plain("{{ lang._('An ACME authority sends its challenges to ports 80 and 443 of the name, and os-caddy listens on %s and %s: forward those ports to it on WAN, or choose os-caddy\'s DNS provider or a certificate from System: Trust.') }}")
+                    .replace('%s', number(p.http)).replace('%s', number(p.https)) : '');
+            let auto = '';
+            if (on && caddy.installed && d.tls !== 'certificate') {
+                if (caddy.auto_https === 'off') {
+                    auto = plain("{{ lang._('os-caddy\'s Auto HTTPS is off: Caddy gets no certificate for this name.') }}");
+                } else if (caddy.auto_https === 'disable_certs') {
+                    auto = plain("{{ lang._('os-caddy\'s Auto HTTPS is set to Disable Certs: Caddy gets no certificate for this name.') }}");
+                }
+            }
+            line('#cl-auto', auto);
             line('#cl-error', on && bridge.error ? plain("{{ lang._('The last sign-in could not be checked:') }}") + ' ' + plain(bridge.error.detail) : '');
 
             /* the last events, newest first */
@@ -275,6 +288,7 @@
     <div id="cl-https" class="text-warning" style="display: none;"></div>
     <div id="cl-http" class="text-warning" style="display: none;"></div>
     <div id="cl-otp" class="text-warning" style="display: none;"></div>
+    <div id="cl-acme" class="text-warning" style="display: none;"></div>
     <div id="cl-auto" class="text-warning" style="display: none;"></div>
     <div id="cl-error" class="text-warning" style="display: none;"></div>
 </div>

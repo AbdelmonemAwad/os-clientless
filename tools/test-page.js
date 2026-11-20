@@ -310,7 +310,7 @@ function rows() {
 }
 
 const STATUS = '/api/clientless/service/status';
-const LINES = ['cl-address', 'cl-wan', 'cl-trust', 'cl-https', 'cl-http', 'cl-otp', 'cl-auto', 'cl-error', 'cl-locked'];
+const LINES = ['cl-address', 'cl-wan', 'cl-trust', 'cl-https', 'cl-http', 'cl-otp', 'cl-acme', 'cl-auto', 'cl-error', 'cl-locked'];
 answers[STATUS] = undefined;
 ready();
 check('the Settings form read, its tokenizer made, before anything else is asked',
@@ -360,7 +360,7 @@ check('on: the address users open, the WAN rule with its port as a port is writt
     LINES.map(shown), ['Users open https://remote.example.com:8443/guacamole/',
         'Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, 8443: this plugin adds none.',
         'Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.',
-        null, null, null, null, null, null]);
+        null, null, null, null, null, null, null]);
 check('the sign-ins: each with what came of it, newest first', rows(), [
     [when(at), 'alice', '198.51.100.7', 'signed in'],
     [when(at - 5), 'bob', '198.51.100.8', 'refused: not in the group'],
@@ -439,6 +439,22 @@ check('the web GUI on os-caddy\'s ports, a password alone, Auto HTTPS off, a che
         'The last sign-in could not be checked: TimeoutExpired']);
 status(with_({tls: 'certificate', caddy: Object.assign({}, base.caddy, {auto_https: 'off'})}));
 check('Auto HTTPS off with a certificate from System: Trust: nothing to say', shown('cl-auto'), null);
+status(with_({caddy: Object.assign({}, base.caddy, {auto_https: 'disable_certs'})}));
+check('Auto HTTPS set to Disable Certs: said too', shown('cl-auto'),
+    'os-caddy\'s Auto HTTPS is set to Disable Certs: Caddy gets no certificate for this name.');
+status(with_({ports: Object.assign({}, base.ports, {http: 8081, https: 8443})}));
+check('ACME with os-caddy on neither 80 nor 443: the authority\'s challenges cannot reach it, said with its ports',
+    shown('cl-acme'), 'An ACME authority sends its challenges to ports 80 and 443 of the name, and os-caddy listens on 8081 ' +
+        'and 8443: forward those ports to it on WAN, or choose os-caddy\'s DNS provider or a certificate from System: Trust.');
+const acme = {};
+[['HTTP on 80', {http: 80, https: 8443}, 'acme'], ['HTTPS on 443', {http: 8081, https: 443}, 'acme'],
+    ['the DNS challenge', {http: 8081, https: 8443}, 'dns'], ['a certificate of System: Trust', {http: 8081, https: 8443}, 'certificate']]
+    .forEach(function (c) {
+        status(with_({ports: Object.assign({}, base.ports, c[1]), tls: c[2]}));
+        acme[c[0]] = shown('cl-acme');
+    });
+check('one of the two ports the authority uses, or no challenge of Caddy\'s own: nothing to say', acme,
+    {'HTTP on 80': null, 'HTTPS on 443': null, 'the DNS challenge': null, 'a certificate of System: Trust': null});
 
 /* off */
 status(with_({state: 'off', enabled: false, bridge: {running: false, users: []}, guacamole: {set: true, checked: false, reached: null},

@@ -51,7 +51,7 @@
         <id>clientless.general.tls</id>
         <label>Certificate</label>
         <type>dropdown</type>
-        <help>How the name is served over HTTPS. ACME as os-caddy gets its certificates: Caddy's own challenges, on os-caddy's HTTP and HTTPS ports, which an ACME authority must reach. ACME with os-caddy's DNS provider: nothing opened for the challenge (Services: Caddy: General Settings, DNS Provider). A certificate from System: Trust: the one chosen below, with its private key.</help>
+        <help>How the name is served over HTTPS. ACME as os-caddy gets its certificates: Caddy's own challenges, which an ACME authority sends to ports 80 and 443 of the name - os-caddy's own ports, or forwarded to them on WAN where os-caddy listens on others. ACME with os-caddy's DNS provider: nothing opened for the challenge (Services: Caddy: General Settings, DNS Provider). A certificate from System: Trust: the one chosen below, with its private key.</help>
     </field>
     <field>
         <id>clientless.general.certificate</id>

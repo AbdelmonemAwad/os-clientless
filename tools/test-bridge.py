@@ -342,6 +342,13 @@ with tempfile.TemporaryDirectory() as tmp:
     clock.go(15 * 60 + 1)
     a = g.handle(basic('alice', '444444pw'), '198.51.100.50')
     check('its time up: the address counted from nothing, signed in', (a.status, g.status()['locked']), (200, []))
+    for n in range(5):
+        g.handle(basic('mallory', 'guess%d' % n), '198.51.100.50')
+    a = g.handle(basic('alice', '444444pw'), '198.51.100.50')
+    b = g.handle(basic('carol', 'new0'), '198.51.100.50')
+    c = g.handle(None, '198.51.100.50')
+    check('the address refused again while alice is signed in from it (a shared one): her sign-in goes on; new '
+          'credentials, and none, are refused', (a.status, b.status, c.status), (200, 429, 429))
 
 with tempfile.TemporaryDirectory() as tmp:
     g, ch, clock = gate(tmp)
@@ -462,9 +469,16 @@ with tempfile.TemporaryDirectory() as tmp:
     clock.go(31)
     g.keep()
     check('written again after 30 s all the same', json.load(open(path))['at'], int(clock.wall))
+    for n in range(4):
+        g.handle(basic('bob', 'flood%d' % n), '198.51.100.90')
+    g.keep()
+    check('events within a second of the last write: not written yet', json.load(open(path))['refused'], 1)
+    clock.go(1)
+    g.keep()
+    check('a second later: written, every event in it', json.load(open(path))['refused'], 5)
     clock.go(86400)
     check('a new day: the counts from nothing, the events kept', (g.status()['signins'], g.status()['refused'],
-          len(g.status()['recent'])), (0, 0, 2))
+          len(g.status()['recent'])), (0, 0, 6))
     kept = bridge.KEEP
     bridge.KEEP = 3
     for n in range(5):

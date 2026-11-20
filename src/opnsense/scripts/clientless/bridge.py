@@ -26,7 +26,8 @@ unused for so many minutes, at most so many hours. It is forgotten when its user
 bridge stops.
 
 Each address is allowed so many failed sign-ins in a window of so many minutes, and is then refused for
-as many minutes - an IPv6 address by its /64, which one machine holds all of. Credentials refused once
+as many minutes - an IPv6 address by its /64, which one machine holds all of; a sign-in it already has
+remembered goes on, the address being perhaps a shared one. Credentials refused once
 are answered again for a minute without a check or a count, so a browser's parallel requests count as
 one attempt; the same new credentials asked for at once are checked once. Four checks run at a time,
 one at a time from each address: OPNsense's servers take two seconds over each refusal.
@@ -93,6 +94,7 @@ SOURCES = 10000         # addresses kept with their failures, and credentials ke
 RECENT = 20             # events kept for the page
 CONFIG_EVERY = 2.0      # seconds between two looks at whether config.xml changed
 STATUS_EVERY = 30.0     # seconds between two writes of the status when nothing happened
+STATUS_KEEP = 1.0       # seconds between two writes of the status at least
 BUSY = 'The sign-in could not be checked now: try again.\n'
 
 _log_lock = threading.Lock()
@@ -313,19 +315,22 @@ class Gate:
             if not conf.get('enabled'):
                 # off: nobody is signed in, and nothing is counted
                 return Answer(503, [], 'Clientless Access is off on this firewall.\n')
-            refused = self._refused_now(key_source, self.monotonic())
-            if refused:
-                return refused
         try:
             found = credentials(authorization)
         except ValueError as exc:
-            return self._failed(key_source, shown, '-', 'malformed', str(exc))
+            with self.lock:
+                refused = self._refused_now(key_source, self.monotonic())
+            return refused or self._failed(key_source, shown, '-', 'malformed', str(exc))
         if found is None:
-            return challenge()
+            with self.lock:
+                refused = self._refused_now(key_source, self.monotonic())
+            return refused or challenge()
         user, password = found
         key = hashlib.sha256(('%s\0%s' % (authorization.strip(), key_source)).encode('utf-8', 'replace')).hexdigest()
         now = self.monotonic()
         with self.lock:
+            # a sign-in remembered goes on while its address is refused: the address may be shared - a NAT -
+            # and the refusal is for the guessing, which needs new credentials checked
             entry = self.remembered.get(key)
             if entry is not None:
                 if self._valid(entry, now):
@@ -333,6 +338,9 @@ class Gate:
                     self.remembered.move_to_end(key)
                     return Answer(200, [(HEADER, entry['user'])])
                 del self.remembered[key]
+            refused = self._refused_now(key_source, now)
+            if refused:
+                return refused
             until = self.refused.get(key)
             if until is not None:
                 if until > now:
@@ -497,10 +505,12 @@ class Gate:
             }
 
     def keep(self, force=False):
-        """The status written when something happened, else every STATUS_EVERY seconds."""
+        """The status written when something happened - once a second at most, so a flood of requests is
+        not a flood of writes - else every STATUS_EVERY seconds."""
         with self.keep_lock:
             now = self.monotonic()
-            if not force and not self.dirty and self.written is not None and now - self.written < STATUS_EVERY:
+            if not force and self.written is not None and (
+                    now - self.written < STATUS_KEEP or (not self.dirty and now - self.written < STATUS_EVERY)):
                 return
             self.dirty = False
             self.written = now

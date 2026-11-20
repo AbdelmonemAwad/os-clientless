@@ -111,6 +111,7 @@
  "running",
  "signed in",
  "site in place",
+ "site in place, not as the settings give it now: Apply writes it again",
  "site in place, not read by Caddy yet",
  "until %s"
 ]

@@ -383,7 +383,11 @@ const caddy = {
         ['warn', 'running', 'os-caddy has no DNS provider.']],
     'no site yet': [{}, {state: null, error: null, detail: '', there: false}, ['warn', 'running', 'no site yet: Apply writes it']],
     'not read by Caddy': [{}, {state: 'unchecked', error: null, detail: 'no caddy', there: true},
-        ['warn', 'running', 'site in place, not read by Caddy yet']]
+        ['warn', 'running', 'site in place, not read by Caddy yet']],
+    'a certificate renewed since': [{}, {state: 'written', error: null, detail: '', there: true, current: false},
+        ['warn', 'running', 'site in place, not as the settings give it now: Apply writes it again']],
+    'refused, and so not current': [{}, {state: 'refused', error: 'invalid', detail: 'Error: x', there: true, current: false},
+        ['bad', 'running', 'Caddy refused the site: Error: x']]
 };
 const caddyGot = {};
 Object.keys(caddy).forEach(function (k) {

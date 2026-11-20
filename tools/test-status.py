@@ -12,7 +12,8 @@ with their kinds and the group by name; the bridge not running - nothing of its 
 today's; yesterday's counts not today's; off - Guacamole not asked; Settings incomplete; os-caddy not
 installed; the web GUI on Caddy's HTTPS port, or on its HTTP port by itself or by its redirect, and not;
 port 443 left out of the address; Guacamole asked for real over HTTP on the loopback - an answer of any
-kind is reached, a port that refuses or TLS to a plain server is not, with why; the bridge's pidfile
+kind is reached, a port that refuses or TLS to a plain server is not, with why; whether the site in
+place is still what config.xml gives, and nothing said of it while off; the bridge's pidfile
 believed only for the bridge's own process; status.py run, JSON whatever it can read.
 
     python3 tools/test-status.py"""
@@ -33,6 +34,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
 import settings                                                          # noqa: E402
 import status                                                            # noqa: E402
+import caddysite                                                         # noqa: E402
 
 FIXTURE = os.path.join(HERE, 'fixtures', 'config.xml')
 NOW = time.mktime((2026, 11, 20, 12, 0, 0, 0, 0, -1))
@@ -76,8 +78,11 @@ class Box:
         return dict(self.answer)
 
     def report(self, installed=True):
+        files = caddysite.Files(site=self.conf_file, cert=os.path.join(self.tmp, 'os-clientless.pem'),
+                                key=os.path.join(self.tmp, 'os-clientless.key'))
         return status.report(config=self.config, bridge_status=self.bridge, site_result=self.site, site_file=self.conf_file,
-                             alive=lambda: self.up, caddy_alive=lambda: self.caddy, ask=self.ask, installed=installed, now=NOW)
+                             alive=lambda: self.up, caddy_alive=lambda: self.caddy, ask=self.ask, installed=installed, now=NOW,
+                             files=files)
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -103,8 +108,13 @@ with tempfile.TemporaryDirectory() as tmp:
           {'installed': True, 'enabled': True, 'running': True, 'https_port': 8443, 'http_port': 80, 'user': 'www', 'auto_https': ''})
     check('the site as the last Apply left it, and there', {k: got['site'][k] for k in ('state', 'error', 'there')},
           {'state': 'written', 'error': None, 'there': True})
+    check('a site in place that is not what config.xml gives now - written before a change of what it copies: not current',
+          got['site']['current'], False)
     check('Guacamole asked once, at its address; its answer', (box.asked, got['guacamole']['reached'], got['guacamole']['code'],
           got['guacamole']['checked']), (['http://192.0.2.10:8080/guacamole/'], True, 200, True))
+    with open(box.conf_file, 'w') as handle:
+        handle.write(caddysite.text(settings.read(box.config, certificates=True))[0])
+    check('the site in place what config.xml gives: current', box.report()['site']['current'], True)
     check('the servers with their kinds, the group by name, a one-time password, ACME',
           (got['servers'], got['group'], got['otp'], got['tls']),
           ([{'name': 'Local TOTP', 'type': 'totp'}, {'name': 'Directory TOTP', 'type': 'ldap-totp'}], 'remote', True, 'acme'))
@@ -123,7 +133,8 @@ with tempfile.TemporaryDirectory() as tmp:
     box.asked = []
     box.edit(lambda t: t.replace('<enabled>1</enabled>\n        <domain>', '<enabled>0</enabled>\n        <domain>'))
     got = box.report()
-    check('off: the state, Guacamole not asked', (got['state'], box.asked, got['guacamole']['checked']), ('off', [], False))
+    check('off: the state, Guacamole not asked, nothing said of whether the site is current',
+          (got['state'], box.asked, got['guacamole']['checked'], got['site']['current']), ('off', [], False, None))
     box.edit(lambda t: t.replace('<group>2000</group>', '<group/>'))
     check('on without a group: incomplete', box.report()['state'], 'incomplete')
     box.edit()

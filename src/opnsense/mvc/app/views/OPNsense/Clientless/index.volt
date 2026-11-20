@@ -121,6 +121,11 @@
             if (!s.there) {
                 return ['warn', plain("{{ lang._('no site yet: Apply writes it') }}")];
             }
+            /* what it copies changed since - a certificate renewed in System: Trust, os-caddy's DNS key - and
+               os-caddy has not started or reloaded since, which would have written it again */
+            if (s.current === false) {
+                return ['warn', plain("{{ lang._('site in place, not as the settings give it now: Apply writes it again') }}")];
+            }
             if (s.state === 'unchecked') {
                 return ['warn', plain("{{ lang._('site in place, not read by Caddy yet') }}")];
             }

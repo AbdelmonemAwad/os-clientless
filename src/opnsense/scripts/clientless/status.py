@@ -4,7 +4,8 @@
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 #
 """What the page shows, as one JSON object: whether Clientless Access is on and its bridge running; what
-os-caddy is doing - installed, on, running - and whether the site is in place as the last Apply left it;
+os-caddy is doing - installed, on, running - and whether the site is in place as the last Apply left it,
+and still what config.xml gives (a certificate renewed in System: Trust changes what it gives);
 whether Guacamole answers this firewall; today's sign-ins and refusals, the addresses refused now and the
 last events; the address users open; and whether the web GUI holds a port Caddy needs.
 
@@ -74,9 +75,10 @@ def probe(guac, timeout=PROBE_TIMEOUT):
 
 
 def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESULT, site_file=settings.SITE,
-           alive=running, caddy_alive=caddysite.caddy_running, ask=probe, installed=None, now=None):
+           alive=running, caddy_alive=caddysite.caddy_running, ask=probe, installed=None, now=None, files=None):
     now = time.time() if now is None else now
-    conf = settings.read(config)
+    # with the certificate chosen, to say whether the site in place is still what config.xml gives
+    conf = settings.read(config, certificates=True)
     installed = os.path.exists(settings.CADDY_PLUGIN) if installed is None else installed
     up = bool(alive())
     last = load(bridge_status) if up else {}
@@ -116,6 +118,9 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
         'site': {
             'state': applied.get('state'), 'error': applied.get('error'), 'detail': applied.get('detail') or '',
             'at': applied.get('at'), 'there': os.path.exists(site_file),
+            # False once what the site copies changed after it was written - a certificate renewed in
+            # System: Trust, os-caddy's DNS key - and os-caddy has not started or reloaded since
+            'current': caddysite.current(conf, files) if installed and conf['enabled'] else None,
         },
         'guacamole': guac,
         'counts': {

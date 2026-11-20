@@ -1,0 +1,146 @@
+#!/bin/sh
+# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+
+# PROVIDE: clientless
+# REQUIRE: LOGIN
+# KEYWORD: shutdown
+
+#
+# Clientless Access's sign-in bridge: bridge.py run, supervised by daemon(8), which starts it again ten
+# seconds after it ends unasked. It answers os-caddy's forward_auth on its Unix socket in
+# /var/run/os-clientless, which root and Caddy's user - root, or www - may reach and nobody else.
+#
+# Whether it runs is config.xml's setting, enabled - off by default - read by
+# plugins.inc.d/clientless.inc at boot and by the page's Apply. configd calls this script with the "one"
+# prefix, so rc.conf's switch is not asked: one place decides, not two that can disagree.
+#
+# rc.subr is given no pidfile and no procname: the process daemon(8) runs is python, and a procname
+# would match a sibling plugin's python too. What is running is read from the two pidfiles here, and
+# believed only when the process behind each is ours - os-sflow's agent is run the same way.
+
+. /etc/rc.subr
+
+name="clientless"
+rcvar=clientless_enable
+
+load_rc_config $name
+
+: ${clientless_enable:="NO"}
+
+clientless_script="/usr/local/opnsense/scripts/clientless/bridge.py"
+clientless_pid="/var/run/clientless.pid"
+clientless_super="/var/run/clientless.daemon.pid"
+clientless_rundir="/var/run/os-clientless"
+
+start_cmd="clientless_start"
+stop_cmd="clientless_stop"
+status_cmd="clientless_status"
+reload_cmd="clientless_reload"
+extra_commands="reload"
+
+# The pid in the file $1 when it is alive and is ours - the bridge, or daemon(8) supervising it.
+# daemon(8) writes a pid with no newline, so read's status is not asked: the value decides.
+clientless_pidof()
+{
+	local _pid _junk
+
+	[ -s "$1" ] || return 0
+	read _pid _junk < "$1" 2> /dev/null
+	case "${_pid}" in
+	''|*[!0-9]*)	return 0 ;;
+	esac
+	[ "${_pid}" -gt 1 ] 2> /dev/null || return 0
+	kill -0 "${_pid}" 2> /dev/null || return 0
+	case "$(ps -ww -o args= -p "${_pid}" 2> /dev/null)" in
+	*"${clientless_script} run"*|"daemon: ${name}["*)	echo "${_pid}" ;;
+	esac
+	return 0
+}
+
+clientless_start()
+{
+	local _pid
+
+	_pid=$(clientless_pidof "${clientless_super}")
+	[ -n "${_pid}" ] || _pid=$(clientless_pidof "${clientless_pid}")
+	if [ -n "${_pid}" ]; then
+		echo "${name} is already running as pid ${_pid}."
+		return 0
+	fi
+	if [ ! -x "${clientless_script}" ]; then
+		warn "${name}: ${clientless_script} is missing"
+		return 1
+	fi
+	install -d -o root -g wheel -m 0750 /var/db/os-clientless || return 1
+	# the socket's directory: root's and the group www's, which Caddy runs as with os-caddy's System User www
+	install -d -o root -g www -m 0750 "${clientless_rundir}" || return 1
+	echo "Starting ${name}."
+	# --service: should a bridge started from a shell hold the lock, this one waits for it to end
+	# rather than ending, which daemon(8) would answer by starting it again every ten seconds
+	/usr/sbin/daemon -f -R 10 -t "${name}" -P "${clientless_super}" -p "${clientless_pid}" \
+	    "${clientless_script}" run --service
+}
+
+clientless_stop()
+{
+	local _super _pid _left _waited _p
+
+	_super=$(clientless_pidof "${clientless_super}")
+	_pid=$(clientless_pidof "${clientless_pid}")
+	if [ -z "${_super}${_pid}" ]; then
+		echo "${name} is not running."
+		return 0
+	fi
+	echo "Stopping ${name}."
+	# daemon(8) passes SIGTERM on to the bridge, which ends within a second
+	kill -TERM ${_super:-${_pid}} 2> /dev/null
+	_waited=0
+	while :; do
+		_left=
+		for _p in ${_super} ${_pid}; do
+			kill -0 "${_p}" 2> /dev/null && _left="${_left} ${_p}"
+		done
+		[ -n "${_left}" ] || break
+		if [ ${_waited} -ge 50 ]; then
+			warn "${name}: pid${_left} would not stop within 10 seconds"
+			kill -KILL ${_left} 2> /dev/null
+			break
+		fi
+		sleep 0.2
+		_waited=$((_waited + 1))
+	done
+	rm -f "${clientless_pid}" "${clientless_super}" "${clientless_rundir}/bridge.sock"
+	return 0
+}
+
+# Settings' Apply: a running bridge asked to read config.xml again, by SIGHUP to the bridge itself -
+# daemon(8) passes TERM on, not HUP - so the sign-ins it remembers stay while who may sign in is the
+# same. A bridge not running is started.
+clientless_reload()
+{
+	local _pid
+
+	_pid=$(clientless_pidof "${clientless_pid}")
+	if [ -z "${_pid}" ]; then
+		clientless_start
+		return $?
+	fi
+	echo "Reloading ${name}."
+	kill -HUP "${_pid}"
+}
+
+# OPNsense reads this line, looking for "not running" before "is running".
+clientless_status()
+{
+	local _pid
+
+	_pid=$(clientless_pidof "${clientless_pid}")
+	if [ -n "${_pid}" ]; then
+		echo "${name} is running as pid ${_pid}."
+		return 0
+	fi
+	echo "${name} is not running."
+	return 1
+}
+
+run_rc_command "$1"

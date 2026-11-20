@@ -1,0 +1,68 @@
+<?php
+
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ *
+ * Clientless Access's sign-in bridge as one of the firewall's services, and its start at boot.
+ *
+ * OPNsense starts a plugin's daemons from rc.bootup through plugins_configure('bootup'), which calls
+ * the 'bootup' tasks a plugin returns from its _configure() - an rc.conf.d switch alone is read by
+ * nothing at boot (os-fanctl, measured on two appliances). So the start is here, guarded by the one
+ * setting that decides it: enabled, off by default. Settings are read out of $config, not through the
+ * model, as os-sflow's and os-useridentity's hooks read their own. No firewall rule is registered:
+ * the site is reached through os-caddy's port, and a rule of the owner's own on WAN lets it in - the
+ * plugin publishes nothing by itself. The site os-caddy imports stays on disk across a boot, and Caddy
+ * reads it when it starts.
+ */
+
+function clientless_enabled()
+{
+    global $config;
+
+    $general = $config['OPNsense']['Clientless']['general'] ?? [];
+    return is_array($general) && (string)($general['enabled'] ?? '0') === '1';
+}
+
+function clientless_services()
+{
+    if (!clientless_enabled()) {
+        return [];
+    }
+
+    return [[
+        'description' => gettext('Clientless Access sign-in bridge'),
+        'configd' => [
+            'restart' => ['clientless restart'],
+            'start' => ['clientless start'],
+            'stop' => ['clientless stop'],
+        ],
+        'name' => 'clientless',
+        'pidfile' => '/var/run/clientless.pid',
+    ]];
+}
+
+function clientless_configure()
+{
+    return [
+        'bootup' => ['clientless_configure_do'],
+    ];
+}
+
+function clientless_configure_do($verbose = false)
+{
+    if (!clientless_enabled()) {
+        return;
+    }
+
+    if ($verbose) {
+        echo 'Starting the Clientless Access sign-in bridge...';
+        flush();
+    }
+
+    configd_run('clientless start');
+
+    if ($verbose) {
+        echo "done.\n";
+    }
+}

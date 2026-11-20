@@ -14,6 +14,12 @@
  * the site is reached through os-caddy's port, and a rule of the owner's own on WAN lets it in - the
  * plugin publishes nothing by itself. The site os-caddy imports stays on disk across a boot, and Caddy
  * reads it when it starts.
+ *
+ * os-caddy's start and reload run its setup.sh, which runs every plugin's 'caddy_sync' task - os-caddy's
+ * own first (plugins run in their names' order), which renders its Caddyfile and exports its certificates
+ * from System: Trust again. This plugin's site is written again there too, just after: what it copies - a
+ * certificate of System: Trust renewed in place, os-caddy's DNS provider and key - reaches it whenever
+ * it reaches os-caddy's own domains, with no reload of its own.
  */
 
 function clientless_enabled()
@@ -46,7 +52,17 @@ function clientless_configure()
 {
     return [
         'bootup' => ['clientless_configure_do'],
+        'caddy_sync' => ['clientless_caddy_sync'],
     ];
+}
+
+/**
+ * os-caddy's start and reload: the site written again from config.xml - taken away while off - and no
+ * reload asked, os-caddy being in one
+ */
+function clientless_caddy_sync($verbose = false)
+{
+    mwexecf('/usr/local/opnsense/scripts/clientless/caddysite.py sync');
 }
 
 function clientless_configure_do($verbose = false)

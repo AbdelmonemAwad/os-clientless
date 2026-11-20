@@ -16,7 +16,11 @@ no DNS provider, a provider or key that is not one word, no certificate, one wit
 that would break out of the site refused, never written; Apply: os-caddy not installed, off, written
 and validated, unchanged, reloaded only while os-caddy is on and running, refused by Caddy and put back,
 os-caddy's own configuration refused and the site kept, Caddy not there to ask, taken away when off, the
-certificate's files and their modes, a write that fails; Caddy's validate as it is run - its words on a
+certificate's files and their modes, a write that fails; os-caddy's start and reload (sync): a
+certificate renewed in place in System: Trust and os-caddy's DNS key changed written again, no reload
+asked, nothing done when nothing changed, a site left behind taken away while off; whether the site in
+place is what config.xml gives; the files written as the user os-caddy runs Caddy as, as its setup.sh
+gives its own; Caddy's validate as it is run - its words on a
 refusal, its scratch directory, no caddy, no Caddyfile; and the model's XML and the form in step with
 settings.py - the mount, the defaults and bounds, the kinds of certificate, every field on the form.
 
@@ -243,6 +247,59 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a write that fails: refused, said, nothing half written', (short(result)[0], result['error'], made.now()['cert']),
           ('refused', 'write', None))
     os.rmdir(made.paths['site'] + '.%d.new' % os.getpid())
+
+# --- os-caddy's start and reload: what the site copies, written again ----------------------------------
+
+RENEWED = 'RklYVFVSRSBDRVJUSUZJQ0FURSBPTkUgUkVORVdFRA=='       # FIXTURE CERTIFICATE ONE RENEWED
+
+
+def sync(conf, made, caddy=None, up=True):
+    caddy = caddy or Caddy()
+    return caddysite.sync(conf=conf, files=made, check=caddy, running=lambda: up, installed=True, now=lambda: 1795000000), caddy
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    made = files(tmp)
+    owners = []
+    kept_own = caddysite.own
+    caddysite.own = lambda where, user: owners.append((os.path.basename(where).split('.%d.' % os.getpid())[0], user))
+    as_cert = (lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>cert-one</certificate>'))
+    cert = conf_of(tmp, as_cert)
+    run(cert, made)
+    check('the files written as the user os-caddy runs Caddy as - www with its System User www - the certificate first',
+          owners, [('os-clientless.pem', 'www'), ('os-clientless.key', 'www'), ('clientless.conf', 'www')])
+    check('in place: what config.xml gives now', caddysite.current(cert, made), True)
+    renewed = conf_of(tmp, lambda t: as_cert(t).replace('RklYVFVSRSBDRVJUSUZJQ0FURSBPTkU=', RENEWED))
+    check('the certificate renewed in place in System: Trust, os-caddy not reloaded yet: the site no longer what it gives',
+          caddysite.current(renewed, made), False)
+    del owners[:]
+    result, caddy = sync(renewed, made)
+    check('os-caddy\'s start or reload: the renewed certificate written, its chain kept, Caddy asked, no reload asked',
+          (short(result), result['by'], made.now()['cert'], caddy.calls, caddysite.current(renewed, made)),
+          (('written', False, None), 'os-caddy', 'FIXTURE CERTIFICATE ONE RENEWED\nFIXTURE AUTHORITY\nFIXTURE ROOT AUTHORITY\n', 1, True))
+    check('and as Caddy\'s user', [u for _, u in owners], ['www', 'www', 'www'])
+    result, caddy = sync(renewed, made)
+    check('the next start or reload, nothing changed: unchanged, Caddy not asked', (short(result), caddy.calls),
+          (('unchanged', False, None), 0))
+    dns = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('<DisableSuperuser>1</DisableSuperuser>', ''))
+    sync(dns, made)
+    rotated = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('<DisableSuperuser>1</DisableSuperuser>', '')
+                      .replace('fixture-token-0123', 'fixture-token-4567'))
+    check('os-caddy\'s DNS key changed there: the site no longer what config.xml gives', caddysite.current(rotated, made), False)
+    del owners[:]
+    result, caddy = sync(rotated, made)
+    check('os-caddy\'s reload after it: the site holds the new key, written as root\'s with Caddy as root',
+          ('dns cloudflare fixture-token-4567' in made.now()['site'], short(result), owners),
+          (True, ('written', False, None), [('clientless.conf', 'root')]))
+    off = conf_of(tmp, lambda t: t.replace('<enabled>1</enabled>\n        <domain>', '<enabled>0</enabled>\n        <domain>'))
+    result, caddy = sync(off, made)
+    check('os-caddy\'s start or reload while this plugin is off: a site left behind taken away, no reload asked',
+          (short(result), made.now()), (('removed', False, None), {'site': None, 'cert': None, 'key': None}))
+    check('Settings that cannot be written: whether the site is current not said',
+          caddysite.current(conf_of(tmp, lambda t: t.replace('<group>2000</group>', '<group/>')), made), None)
+    caddysite.own = kept_own
+    check('the owner os-caddy\'s setup.sh gives its own files, by its user', caddysite.OWNERS,
+          {'root': ('root', 'wheel'), 'www': ('www', 'www')})
 
 # --- caddy validate, as it is run --------------------------------------------------------------------
 

@@ -14,7 +14,9 @@
  * asked to read its settings again while on, stopped while off - then the status, with what the site's
  * Apply did; an Apply that cannot be read asks no reload; nothing for a GET; Settings on the plugin's own
  * model; the page's form and view; every configd action the API asks for is the plugin's, or os-caddy's
- * reload.
+ * reload. And the plugin's hook: the bridge started at boot while on; the site written again at
+ * os-caddy's caddy_sync, its every start and reload, on or off and with no reload of its own; the
+ * service listed only while on.
  *
  *   php tools/test-mvc.php
  */
@@ -195,6 +197,35 @@ namespace {
         $asked[] = explode(' ', $event)[0] === 'caddy' || in_array(explode(' ', $event)[1], $found[1], true);
     }
     check(!in_array(false, $asked, true), 'every action Apply asks for is there');
+
+    /* the plugin's hook (plugins.inc.d/clientless.inc), as OPNsense's plugins_configure() calls it */
+    $ran = [];
+    function configd_run($event)
+    {
+        global $ran;
+        $ran[] = 'configd ' . $event;
+    }
+    function mwexecf($command)
+    {
+        global $ran;
+        $ran[] = 'run ' . $command;
+    }
+    require dirname(__DIR__) . '/src/etc/inc/plugins.inc.d/clientless.inc';
+    check(clientless_configure() === ['bootup' => ['clientless_configure_do'], 'caddy_sync' => ['clientless_caddy_sync']],
+          'the hook: the bridge at boot, and the site at os-caddy\'s caddy_sync - its every start and reload');
+    $config = ['OPNsense' => ['Clientless' => ['general' => ['enabled' => '1']]]];
+    clientless_caddy_sync();
+    clientless_configure_do();
+    $services = clientless_services();
+    check($ran === ['run /usr/local/opnsense/scripts/clientless/caddysite.py sync', 'configd clientless start']
+          && count($services) === 1 && $services[0]['name'] === 'clientless' && $services[0]['pidfile'] === '/var/run/clientless.pid',
+          'on: os-caddy\'s start or reload writes the site again, no reload of its own; the boot starts the bridge; one service');
+    $ran = [];
+    $config = ['OPNsense' => ['Clientless' => ['general' => ['enabled' => '0']]]];
+    clientless_caddy_sync();
+    clientless_configure_do();
+    check($ran === ['run /usr/local/opnsense/scripts/clientless/caddysite.py sync'] && clientless_services() === [],
+          'off: the site still put right at os-caddy\'s start or reload - a site left behind taken away - no bridge, no service');
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";
     exit($failed ? 1 : 0);

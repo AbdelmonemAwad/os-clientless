@@ -7,6 +7,8 @@
 
     caddysite.py apply    the site written as Settings has it - or taken away while off - kept only once
                           Caddy has read it, and whether os-caddy is to be reloaded: one JSON object
+    caddysite.py sync     the same, from os-caddy's own start and reload (its caddy_sync, which
+                          plugins.inc.d/clientless.inc answers): no reload asked, os-caddy being in one
     caddysite.py show     the site as Apply would write it, nothing written
 
 os-caddy's Caddyfile imports /usr/local/etc/caddy/caddy.d/*.conf, "user specific configuration out of
@@ -30,8 +32,16 @@ A site Caddy refuses is never left in place: Apply writes it, has Caddy read the
 this site; one that Caddy refuses without it too is os-caddy's own to put right, and is said. Then the
 page's Apply asks os-caddy's own reload, os-caddy's configd action - which also makes caddy.d its user's.
 A certificate from System: Trust goes beside os-caddy's own, as os-clientless.pem and .key.
+
+What the site copies from elsewhere - a certificate of System: Trust, os-caddy's DNS provider and key -
+is copied again whenever os-caddy starts or reloads: its setup runs every plugin's caddy_sync, where
+os-caddy exports its own certificates from System: Trust again, and this plugin's hook runs `sync` just
+after it. A certificate renewed in place, or a key changed in os-caddy, reaches this site as it reaches
+os-caddy's own domains. The files are written as the user os-caddy runs Caddy as - root, or www with
+its System User www - as os-caddy's setup leaves its own, since they are written after it.
 """
 
+import contextlib
 import ipaddress
 import json
 import os
@@ -44,7 +54,17 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import settings                                                          # noqa: E402
 
+try:
+    import fcntl
+    import grp
+    import pwd
+except ImportError:                                 # not on a firewall: the tests' machines
+    fcntl = grp = pwd = None
+
 RESULT = settings.STATE_DIR + '/site.json'
+LOCK = settings.STATE_DIR + '/site.lock'
+# the owner os-caddy's setup.sh gives its files, by the user it runs Caddy as (/etc/rc.conf.d/caddy)
+OWNERS = {'root': ('root', 'wheel'), 'www': ('www', 'www')}
 CADDY_PID = '/var/run/caddy/caddy.pid'
 HEADER = 'REMOTE_USER'
 CLIENT = 'X-Clientless-Client'
@@ -137,8 +157,21 @@ def read_file(path):
         return None
 
 
-def put(path, content, mode):
-    """Written whole or not at all; None removes the file."""
+def own(path, user):
+    """path given to the user os-caddy runs Caddy as, as its setup.sh gives its own files - on a
+    firewall, as root; elsewhere left as it is."""
+    if pwd is None or os.geteuid() != 0:
+        return
+    name, group = OWNERS.get(user, OWNERS['root'])
+    try:
+        uid, gid = pwd.getpwnam(name).pw_uid, grp.getgrnam(group).gr_gid
+    except KeyError:
+        raise OSError('no user %s or group %s here' % (name, group))
+    os.chown(path, uid, gid)
+
+
+def put(path, content, mode, user='root'):
+    """Written whole or not at all, as Caddy's user's; None removes the file."""
     if content is None:
         try:
             os.unlink(path)
@@ -148,9 +181,14 @@ def put(path, content, mode):
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
     temporary = '%s.%d.new' % (path, os.getpid())
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-        handle.write(content)
-    os.chmod(temporary, mode)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(content)
+        os.chmod(temporary, mode)
+        own(temporary, user)
+    except OSError:
+        os.unlink(temporary)
+        raise
     os.replace(temporary, path)
 
 
@@ -213,10 +251,24 @@ class Files:
     def now(self):
         return {name: read_file(self.paths[name]) for name in self.NAMES}
 
-    def put(self, contents):
+    def put(self, contents, user='root'):
         # written: the certificate first, then the site that names it; taken away: the site first
         for name in ('cert', 'key', 'site') if contents.get('site') is not None else ('site', 'cert', 'key'):
-            put(self.paths[name], contents.get(name), self.modes[name])
+            put(self.paths[name], contents.get(name), self.modes[name], user)
+
+
+def wanted(conf):
+    """(the site's three files as Settings has them - None for one not to be there - , None), or
+    (None, code) where the site cannot be written (text()'s codes)."""
+    want = {'site': None, 'cert': None, 'key': None}
+    body, code = text(conf)
+    if code is not None:
+        return None, code
+    if body is not None:
+        want['site'] = body
+        if conf['tls'] == 'certificate':
+            want['cert'], want['key'] = conf['cert']['pem'], conf['cert']['key']
+    return want, None
 
 
 def apply(conf=None, files=None, check=validate, running=caddy_running, installed=None, now=time.time):
@@ -228,36 +280,32 @@ def apply(conf=None, files=None, check=validate, running=caddy_running, installe
     conf = conf if conf is not None else settings.read(certificates=True)
     files = files or Files()
     installed = os.path.exists(settings.CADDY_PLUGIN) if installed is None else installed
+    user = conf['caddy'].get('user') or 'root'
     out = {'at': int(now()), 'state': 'none', 'reload': False, 'error': None, 'detail': ''}
     before = files.now()
-    want = {'site': None, 'cert': None, 'key': None}
     if not installed:
         if any(v is not None for v in before.values()):
-            files.put(want)
+            files.put({'site': None, 'cert': None, 'key': None})
         out['state'] = 'no-caddy'
         return out
-    body, code = text(conf)
+    want, code = wanted(conf)
     if code is not None:
         out.update(state='refused', error=code)
         return out
-    if body is not None:
-        want['site'] = body
-        if conf['tls'] == 'certificate':
-            want['cert'], want['key'] = conf['cert']['pem'], conf['cert']['key']
     if want == before:
-        out['state'] = 'unchanged' if body is not None else 'none'
+        out['state'] = 'unchanged' if want['site'] is not None else 'none'
         return out
     try:
-        files.put(want)
+        files.put(want, user)
     except OSError as exc:
         try:
-            files.put(before)
+            files.put(before, user)
         except OSError:
             pass
-        out.update(state='refused', error='write', detail='%s: %s' % (exc.__class__.__name__, exc.strerror or ''))
+        out.update(state='refused', error='write', detail='%s: %s' % (exc.__class__.__name__, exc.strerror or exc))
         return out
     on = conf['caddy'].get('enabled') and running()
-    if body is None:
+    if want['site'] is None:
         out.update(state='removed', reload=bool(on))
         return out
     taken, said = check()
@@ -268,15 +316,49 @@ def apply(conf=None, files=None, check=validate, running=caddy_running, installe
         out.update(state='written', reload=bool(on))
         return out
     # refused: is it this site, or os-caddy's own configuration?
-    files.put(before)
+    files.put(before, user)
     alone, _ = check()
     if alone is False:
         # Caddy refuses its configuration without this site as well: the site stays, and nothing is reloaded
-        files.put(want)
+        files.put(want, user)
         out.update(state='unchecked', error='caddy-invalid', detail=said)
         return out
     out.update(state='refused', error='invalid', detail=said)
     return out
+
+
+def sync(**given):
+    """apply() as os-caddy's own start and reload run it (its caddy_sync): what the site copies from
+    System: Trust and os-caddy written again from config.xml, and no reload asked - os-caddy is in one,
+    and starts or reloads Caddy itself once its setup is done."""
+    out = apply(**given)
+    out.update(reload=False, by='os-caddy')
+    return out
+
+
+def current(conf, files=None):
+    """Whether the site in place is what config.xml gives now - False, for instance, once a certificate
+    was renewed in System: Trust and os-caddy has not been reloaded since; None where it cannot be said
+    (Settings that cannot be written). conf read with certificates."""
+    want, code = wanted(conf)
+    if code is not None:
+        return None
+    return want == (files or Files()).now()
+
+
+@contextlib.contextmanager
+def locked(path=LOCK):
+    """One writer at a time: the page's Apply, and os-caddy's start or reload at the same moment."""
+    if fcntl is None:
+        yield
+        return
+    os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+    with open(path, 'a') as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def keep(result, path=RESULT):
@@ -293,16 +375,18 @@ def main(argv):
         body, code = text(settings.read(certificates=True))
         print(body if body is not None else '# nothing to write: %s' % (code or 'off'), end='' if body else '\n')
         return 0
-    if command == 'apply':
+    if command in ('apply', 'sync'):
         try:
-            result = apply()
+            with locked():
+                result = apply() if command == 'apply' else sync()
+                keep(result)
         except Exception as exc:         # the page says it, never a crash
             result = {'at': int(time.time()), 'state': 'refused', 'reload': False, 'error': 'failed',
                       'detail': exc.__class__.__name__}
-        keep(result)
+            keep(result)
         print(json.dumps(result, sort_keys=True))
         return 0
-    print('usage: caddysite.py apply | show', file=sys.stderr)
+    print('usage: caddysite.py apply | sync | show', file=sys.stderr)
     return 2
 
 

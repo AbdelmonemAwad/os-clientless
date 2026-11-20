@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+"""The site os-caddy imports (scripts/clientless/caddysite.py), away from a firewall: the settings as
+tools/fixtures/config.xml has them, the site's three files in a temporary directory, and Caddy's
+validate a stand-in that answers as told.
+
+What is checked: the names and Guacamole addresses taken and refused, the same table as
+tools/test-model.php (tools/fixtures/addresses.json); the site's text in full - its name, the allowed
+networks dropped otherwise, the route in its order (abort, REMOTE_USER taken away, forward_auth to the
+bridge's socket with the request's address, the bare name sent to Guacamole's path, reverse_proxy with
+the credentials taken away) - for each kind of certificate: ACME as os-caddy has it, os-caddy's DNS
+provider with its resolvers and delay, a certificate from System: Trust with its chain; an IPv6
+Guacamole; no path; nothing written where it cannot be - off, Settings incomplete, an address with ACME,
+no DNS provider, a provider or key that is not one word, no certificate, one without its key; text
+that would break out of the site refused, never written; Apply: os-caddy not installed, off, written
+and validated, unchanged, reloaded only while os-caddy is on and running, refused by Caddy and put back,
+os-caddy's own configuration refused and the site kept, Caddy not there to ask, taken away when off, the
+certificate's files and their modes, a write that fails; Caddy's validate as it is run - its words on a
+refusal, its scratch directory, no caddy, no Caddyfile; show.
+
+    python3 tools/test-site.py"""
+import json
+import os
+import stat
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
+import caddysite                                                         # noqa: E402
+import settings                                                          # noqa: E402
+
+FIXTURE = os.path.join(HERE, 'fixtures', 'config.xml')
+TABLE = json.load(open(os.path.join(HERE, 'fixtures', 'addresses.json'), encoding='utf-8'))
+failures = 0
+checks = 0
+
+
+def check(name, got, want):
+    global failures, checks
+    checks += 1
+    ok = got == want
+    failures += 0 if ok else 1
+    print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
+
+
+def conf_of(tmp, edit=None, certificates=True):
+    text = open(FIXTURE, encoding='utf-8').read()
+    if edit:
+        text = edit(text)
+    path = os.path.join(tmp, 'config.xml')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    return settings.read(path, certificates=certificates)
+
+
+# --- the table ---------------------------------------------------------------------------------------
+
+got = {k: (lambda f: None if f is None else {'name': f['name'], 'ip': f['ip']})(settings.site_name(k)) for k in TABLE['names']}
+check('names: each taken or refused as the table says', got, TABLE['names'])
+got = {k: (lambda f: None if f is None else {x: f[x] for x in ('scheme', 'host', 'port', 'path')})(settings.guacamole(k))
+       for k in TABLE['guacamole']}
+check('Guacamole\'s addresses: each taken or refused as the table says', got, TABLE['guacamole'])
+check('an IPv6 name in brackets for the site\'s address', settings.site_name('2001:db8::1')['address'], '[2001:db8::1]')
+check('Guacamole\'s upstream: scheme, host and port, the port given where the scheme has its own',
+      [settings.guacamole(u)['upstream'] for u in ('https://guac.example.com/', 'http://[2001:db8::10]:8080/guacamole/')],
+      ['https://guac.example.com:443', 'http://[2001:db8::10]:8080'])
+
+# --- the site's text ---------------------------------------------------------------------------------
+
+SOCK = '/var/run/os-clientless/bridge.sock'
+ACME = caddysite.HEAD + '''
+remote.example.com {
+\t@outside not client_ip 198.51.100.0/24 2001:db8:1::/48 203.0.113.7/32
+\t@bare path /
+\troute {
+\t\tabort @outside
+\t\trequest_header -REMOTE_USER
+\t\tforward_auth unix/%s {
+\t\t\turi /check
+\t\t\theader_up X-Clientless-Client {client_ip}
+\t\t\tcopy_headers REMOTE_USER
+\t\t}
+\t\tredir @bare /guacamole/ 302
+\t\treverse_proxy http://192.0.2.10:8080 {
+\t\t\theader_up -Authorization
+\t\t}
+\t}
+}
+''' % SOCK
+
+with tempfile.TemporaryDirectory() as tmp:
+    conf = conf_of(tmp)
+    body, code = caddysite.text(conf)
+    check('ACME as os-caddy has it: the whole site, in its order', (body, code), (ACME, None))
+    lines = body.splitlines()
+    order = [next(i for i, x in enumerate(lines) if x.strip().startswith(w)) for w in
+             ('abort', 'request_header -REMOTE_USER', 'forward_auth', 'redir', 'reverse_proxy')]
+    check('the route: dropped, REMOTE_USER taken away, asked, sent to the path, proxied - in that order', order, sorted(order))
+    check('the credentials never go on to Guacamole', lines[lines.index('\t\treverse_proxy http://192.0.2.10:8080 {') + 1],
+          '\t\t\theader_up -Authorization')
+
+    body, _ = caddysite.text(conf_of(tmp, lambda t: t.replace('<networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>',
+                                                              '<networks/>')))
+    check('no allowed networks: nothing dropped', ('@outside' in body, 'abort' in body), (False, False))
+    body, _ = caddysite.text(conf_of(tmp, lambda t: t.replace('http://192.0.2.10:8080/guacamole/', 'https://[2001:db8::10]:8443')))
+    check('Guacamole at the root, over https on IPv6: no redirect, the upstream in brackets',
+          ('@bare' in body, 'redir' in body, '\t\treverse_proxy https://[2001:db8::10]:8443 {' in body), (False, False, True))
+
+    body, code = caddysite.text(conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>')))
+    check('ACME with os-caddy\'s DNS provider: its issuer, resolvers and delay, as os-caddy writes its own',
+          (code, body.split('\troute {')[0].split('@bare path /\n')[1]),
+          (None, '\ttls {\n\t\tissuer acme {\n\t\t\tdns cloudflare fixture-token-0123\n\t\t\tresolvers 192.0.2.53\n'
+                 '\t\t\tpropagation_delay 30s\n\t\t}\n\t}\n'))
+    body, code = caddysite.text(conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace(
+        '<TlsDnsPropagationDelay>30</TlsDnsPropagationDelay>', '<TlsDnsPropagationTimeout>1</TlsDnsPropagationTimeout>')))
+    check('os-caddy\'s propagation timeout off: -1', 'propagation_timeout -1' in body, True)
+
+    cert = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>cert-one</certificate>'))
+    body, code = caddysite.text(cert)
+    check('a certificate from System: Trust: tls with its two files', (code, '\ttls %s %s' % (settings.CERT, settings.KEY) in body),
+          (None, True))
+    check('the certificate read with the chain above it, and its key', (cert['cert']['pem'], cert['cert']['key']),
+          ('FIXTURE CERTIFICATE ONE\nFIXTURE AUTHORITY\nFIXTURE ROOT AUTHORITY\n', 'FIXTURE KEY ONE\n'))
+    body, code = caddysite.text(conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace(
+        '<certificate/>', '<certificate>cert-one</certificate>').replace('Remote.Example.com', '2001:db8::1')))
+    check('an IPv6 address as the name, with a certificate: in brackets', (code, body.split('\n')[3]), (None, '[2001:db8::1] {'))
+
+    refusals = {
+        'off': (lambda t: t.replace('<enabled>1</enabled>\n        <domain>', '<enabled>0</enabled>\n        <domain>'), None),
+        'no name': (lambda t: t.replace('<domain>Remote.Example.com</domain>', '<domain/>'), 'incomplete'),
+        'a name that would break out': (lambda t: t.replace('Remote.Example.com', 'evil.example.com {\n\timport /etc/*'), 'incomplete'),
+        'Guacamole that would break out': (lambda t: t.replace('http://192.0.2.10:8080/guacamole/', 'http://192.0.2.10/}'), 'incomplete'),
+        'no server': (lambda t: t.replace('<servers>Local TOTP,Directory TOTP</servers>', '<servers/>'), 'incomplete'),
+        'no group': (lambda t: t.replace('<group>2000</group>', '<group/>'), 'incomplete'),
+        'an address with ACME': (lambda t: t.replace('Remote.Example.com', '192.0.2.1'), 'ip-acme'),
+        'DNS with no provider': (lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('<TlsDnsProvider>cloudflare</TlsDnsProvider>', ''),
+                                 'no-dns-provider'),
+        'a key with a space and a brace': (lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('fixture-token-0123', 'a }\nimport x'),
+                                           'dns-key'),
+        'a provider not one word': (lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('>cloudflare<', '>cloud flare<'), 'dns-key'),
+        'no certificate': (lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>'), 'certificate'),
+        'a certificate not there': (lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>gone</certificate>'),
+                                    'certificate'),
+        'a certificate without its key': (lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>cert-two</certificate>'),
+                                          'certificate-key'),
+    }
+    got = {k: caddysite.text(conf_of(tmp, edit)) for k, (edit, _) in refusals.items()}
+    check('nothing written where it cannot be, each said by its code', got, {k: (None, c) for k, (_, c) in refusals.items()})
+
+# --- Apply -------------------------------------------------------------------------------------------
+
+
+class Caddy:
+    """caddy validate, standing in: True, False or None as told, in turn."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.calls = 0
+
+    def __call__(self):
+        self.calls += 1
+        found = self.answers.pop(0) if self.answers else True
+        return found, '' if found else ('Error: adapting config using caddyfile: ambiguous site definition' if found is False else 'no caddy')
+
+
+def files(tmp):
+    return caddysite.Files(site=os.path.join(tmp, 'caddy.d', 'clientless.conf'), cert=os.path.join(tmp, 'certificates', 'os-clientless.pem'),
+                           key=os.path.join(tmp, 'certificates', 'os-clientless.key'))
+
+
+def run(conf, made, caddy=None, up=True, installed=True):
+    caddy = caddy or Caddy()
+    return caddysite.apply(conf=conf, files=made, check=caddy, running=lambda: up, installed=installed, now=lambda: 1795000000), caddy
+
+
+def short(result):
+    return (result['state'], result['reload'], result['error'])
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    conf = conf_of(tmp)
+    made = files(tmp)
+    off = conf_of(tmp, lambda t: t.replace('<enabled>1</enabled>\n        <domain>', '<enabled>0</enabled>\n        <domain>'))
+    result, caddy = run(off, made)
+    check('off, nothing there: none, nothing asked, no reload', (short(result), caddy.calls), (('none', False, None), 0))
+    result, caddy = run(conf, made)
+    check('on: written, Caddy asked once, os-caddy to be reloaded', (short(result), caddy.calls, made.now()['site'] == ACME),
+          (('written', True, None), 1, True))
+    check('the site\'s file: 0640', stat.S_IMODE(os.stat(made.paths['site']).st_mode), 0o640)
+    result, caddy = run(conf, made)
+    check('the same again: unchanged, Caddy not asked, no reload', (short(result), caddy.calls), (('unchanged', False, None), 0))
+    other = conf_of(tmp, lambda t: t.replace('<networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>', '<networks/>'))
+    result, caddy = run(other, made, up=False)
+    check('changed while Caddy is not running: written, no reload - Caddy reads it when it starts', short(result), ('written', False, None))
+    off_caddy = conf_of(tmp, lambda t: t.replace('<networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>', '<networks/>')
+                        .replace('<enabled>1</enabled>\n        <HttpPort/>', '<enabled>0</enabled>\n        <HttpPort/>'))
+    result, caddy = run(conf_of(tmp, lambda t: t.replace('<enabled>1</enabled>\n        <HttpPort/>', '<enabled>0</enabled>\n        <HttpPort/>')),
+                        made)
+    check('changed while os-caddy is off: written, no reload', short(result), ('written', False, None))
+    before = made.now()['site']
+    result, caddy = run(other, made, Caddy(False, True))
+    check('Caddy refusing the site, taking its configuration without it: refused, put back, Caddy\'s words kept',
+          (short(result), result['detail'], made.now()['site'] == before, caddy.calls),
+          (('refused', False, 'invalid'), 'Error: adapting config using caddyfile: ambiguous site definition', True, 2))
+    result, caddy = run(other, made, Caddy(False, False))
+    check('Caddy refusing its own configuration as well: the site kept, nothing reloaded, said',
+          (short(result), made.now()['site'] == caddysite.text(other)[0]), (('unchecked', False, 'caddy-invalid'), True))
+    result, caddy = run(conf, made, Caddy(None))
+    check('Caddy not there to ask: written, unchecked, reloaded as it runs', (short(result), result['detail']),
+          (('unchecked', True, None), 'no caddy'))
+    result, caddy = run(off, made)
+    check('off again: the site taken away, os-caddy to be reloaded', (short(result), made.now()), (('removed', True, None),
+          {'site': None, 'cert': None, 'key': None}))
+    incomplete = conf_of(tmp, lambda t: t.replace('<group>2000</group>', '<group/>'))
+    run(conf, made)
+    result, caddy = run(incomplete, made)
+    check('Settings that cannot be written: refused, the site left as it was', (short(result), made.now()['site'] == ACME),
+          (('refused', False, 'incomplete'), True))
+    result, caddy = run(conf, made, installed=False)
+    check('os-caddy not installed: nothing written, a site left behind taken away', (short(result), made.now()),
+          (('no-caddy', False, None), {'site': None, 'cert': None, 'key': None}))
+
+with tempfile.TemporaryDirectory() as tmp:
+    made = files(tmp)
+    cert = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>cert-one</certificate>'))
+    result, caddy = run(cert, made)
+    now = made.now()
+    check('a certificate from System: Trust: its two files beside os-caddy\'s, the key 0600, then the site',
+          (short(result), now['cert'], now['key'], stat.S_IMODE(os.stat(made.paths['key']).st_mode),
+           stat.S_IMODE(os.stat(made.paths['cert']).st_mode)),
+          (('written', True, None), 'FIXTURE CERTIFICATE ONE\nFIXTURE AUTHORITY\nFIXTURE ROOT AUTHORITY\n', 'FIXTURE KEY ONE\n', 0o600, 0o644))
+    result, caddy = run(conf_of(tmp), made)
+    check('back to ACME: the certificate\'s files taken away', (short(result), made.now()['cert'], made.now()['key']),
+          (('written', True, None), None, None))
+    os.makedirs(made.paths['site'] + '.%d.new' % os.getpid())
+    result, caddy = run(cert, made)
+    check('a write that fails: refused, said, nothing half written', (short(result)[0], result['error'], made.now()['cert']),
+          ('refused', 'write', None))
+    os.rmdir(made.paths['site'] + '.%d.new' % os.getpid())
+
+# --- caddy validate, as it is run --------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    binary = os.path.join(tmp, 'caddy')
+    caddyfile = os.path.join(tmp, 'Caddyfile')
+    seen = os.path.join(tmp, 'seen')
+    with open(caddyfile, 'w') as handle:
+        handle.write('{\n}\n')
+    with open(binary, 'w') as handle:
+        handle.write('#!/bin/sh\necho "$@" > %s.args\necho "$XDG_DATA_HOME" > %s.data\n[ -d "$XDG_DATA_HOME" ] && echo yes > %s.there\n'
+                     'exit 0\n' % (seen, seen, seen))
+    os.chmod(binary, 0o755)
+    got = caddysite.validate(binary, caddyfile)
+    scratch = open(seen + '.data').read().strip()
+    check('caddy validate: the whole configuration, os-caddy\'s Caddyfile, taken', (got, open(seen + '.args').read().strip()),
+          ((True, ''), 'validate --config %s --adapter caddyfile' % caddyfile))
+    check('its scratch directory there while it runs, gone after', (open(seen + '.there').read().strip(), os.path.exists(scratch)),
+          ('yes', False))
+    with open(binary, 'w') as handle:
+        handle.write('#!/bin/sh\necho "2026/11/20 10:00:00.000 INFO using config from file" >&2\n'
+                     'echo "Error: adapting config using caddyfile: ambiguous site definition: remote.example.com" >&2\nexit 1\n')
+    check('a refusal: Caddy\'s own Error line', caddysite.validate(binary, caddyfile),
+          (False, 'Error: adapting config using caddyfile: ambiguous site definition: remote.example.com'))
+    check('no caddy, no Caddyfile: not asked', [caddysite.validate(os.path.join(tmp, 'none'), caddyfile),
+                                               caddysite.validate(binary, os.path.join(tmp, 'none'))],
+          [(None, 'no caddy'), (None, 'no Caddyfile')])
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = os.path.join(tmp, 'db', 'site.json')
+    caddysite.keep({'state': 'written'}, path)
+    check('the result kept for the page, 0640', (json.load(open(path)), stat.S_IMODE(os.stat(path).st_mode)), ({'state': 'written'}, 0o640))
+check('caddysite.py with nothing to do: its usage, 2', caddysite.main(['caddysite.py']), 2)
+
+print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
+sys.exit(1 if failures else 0)

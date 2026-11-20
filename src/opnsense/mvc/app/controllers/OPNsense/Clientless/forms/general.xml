@@ -19,13 +19,13 @@
         <id>clientless.general.guacamole</id>
         <label>Guacamole</label>
         <type>text</type>
-        <help>Guacamole's address on its own host, as this firewall reaches it: http://192.0.2.10:8080/guacamole/ for its own images. Its header authentication is to be on, reading REMOTE_USER - its default - and it is to take connections from this firewall only: whoever reaches it another way can give any user name.</help>
+        <help>Guacamole's address on its own host, as this firewall reaches it: http://192.0.2.10:8080/guacamole/ for its own images. Its header authentication is to be on, reading REMOTE_USER - its default - and it is to take connections from this firewall only: whoever reaches it another way can give any user name. Over https, its certificate is to be one this firewall trusts - an authority of your own added to its trust store in System: Trust.</help>
     </field>
     <field>
         <id>clientless.general.servers</id>
         <label>Authentication servers</label>
         <type>select_multiple</type>
-        <help>The servers a sign-in is checked by, tried in their order, as System: Access: Servers keeps them. With a one-time password required, only those that ask for one: users type the code and their password in the password box, as OPNsense's own login takes them.</help>
+        <help>The servers a sign-in is checked by, as System: Access: Servers keeps them, tried in the order this list shows them. With a one-time password required, only those that ask for one: users type the code and their password in the password box, as OPNsense's own login takes them.</help>
     </field>
     <field>
         <id>clientless.general.otp</id>
@@ -81,6 +81,6 @@
         <id>clientless.general.lifetime</id>
         <label>Sign-in kept at most (hours)</label>
         <type>text</type>
-        <help>However much it is used, a sign-in is asked for again after this: 12 hours by default, 1 to 24. A user changed in config.xml - disabled, expired, out of the group, a new password - is asked at once; so is everyone when the servers, the group or the one-time password of these settings change.</help>
+        <help>However much it is used, a sign-in is asked for again after this: 12 hours by default, 1 to 24. A user changed in config.xml - disabled, expired, out of the group, a new password - is asked again at her next request, and so is everyone when the servers, the group or the one-time password of these settings change. A session already open in Guacamole goes on until it ends: Guacamole's own Active Sessions ends one at once.</help>
     </field>
 </form>

@@ -42,11 +42,17 @@ by default:
   Guacamole's path; and `reverse_proxy` to Guacamole, the browser's credentials taken away first -
   Guacamole is given the user's name, never the password. WebSockets, which Guacamole's client uses,
   are proxied by Caddy as any request;
-- **the certificate** - ACME as os-caddy gets its certificates (Caddy's own challenges on os-caddy's HTTP
-  and HTTPS ports, which the authority must reach, and os-caddy's ACME e-mail), ACME with os-caddy's DNS
-  provider (its key, resolvers and delays, as os-caddy writes them for its own domains - nothing opened
-  for the challenge), or a certificate from System: Trust with the authorities above it, written beside
-  os-caddy's own as `os-clientless.pem` and `.key` (0600). An IP address as the name takes only the last;
+- **the certificate** - ACME as os-caddy gets its certificates (Caddy's own challenges, which an ACME
+  authority sends to ports 80 and 443 of the name - HTTP-01 to 80, TLS-ALPN-01 to 443 - so os-caddy's
+  own ports, or forwarded to them on WAN where os-caddy listens on others; and os-caddy's ACME e-mail),
+  ACME with os-caddy's DNS provider (its key, resolvers and delays, as os-caddy writes them for its own
+  domains - nothing opened for the challenge), or a certificate from System: Trust with the authorities
+  above it, written beside os-caddy's own as `os-clientless.pem` and `.key` (0600). An IP address as the
+  name takes only the last. What the site copies - that certificate, os-caddy's DNS provider and key - is
+  written again at os-caddy's every start and reload, where os-caddy exports its own certificates from
+  System: Trust again: a certificate renewed in place reaches the name once os-caddy is reloaded after
+  the renewal, as os-caddy's own domains need, and until then the Caddy card says the site in place is
+  not what the settings give now;
 - **Apply** - the site is written, then Caddy is asked to read the whole configuration (`caddy validate`
   on os-caddy's Caddyfile, its scratch files in a directory of their own, removed after). A site Caddy
   refuses is never left: what was there is put back and Caddy's own words are shown - unless Caddy
@@ -55,15 +61,20 @@ by default:
   site is taken away the same way;
 - **the bridge** - `bridge.py`, a small Python program under daemon(8), the firewall's service
   `clientless`, started at boot while on. It answers on a Unix socket in `/var/run/os-clientless`, which
-  only root and Caddy's user (root, or www with os-caddy's System User www) can reach - no port on the
-  firewall is taken. For each request it is given the browser's Basic credentials and the address the
+  only the user os-caddy runs Caddy as can reach: root alone (0600) with Caddy as root, os-caddy's
+  default, and the group www too (0660) with os-caddy's System User www - every program running as www,
+  Caddy among them - followed when that user changes; no port on the firewall is taken. For each
+  request it is given the browser's Basic credentials and the address the
   request came from (Caddy's `{client_ip}`), and answers 200 with `REMOTE_USER`, or a Basic challenge,
   or 429 while the address is refused, or 503 when the check cannot be made now; it never reads a
   `REMOTE_USER` of the request's own;
 - **the check** - OPNsense's own: `authcheck.php` asks `AuthenticationFactory::authenticate('clientless',
   ...)`, which finds the plugin's authentication service by its name, as it finds IPsec's - the servers
-  of Settings in their order, the group of Settings by its gid. Each refusal by a server takes two
-  seconds there, OPNsense's own penalty. The factory writes each sign-in and refusal to the audit log
+  of Settings in the order their list shows them, the group of Settings by its gid. Every refusal takes
+  as long, whatever was wrong: at least two seconds for each server tried, what OPNsense's own penalty
+  makes a wrong password cost. The factory alone refuses a user outside the group at once when a server
+  took her password, so its time would tell that password; it tells nothing here. The factory writes
+  each sign-in and refusal to the audit log
   (System: Log Files: Audit), and the plugin adds a line with the address it came from, as the web GUI's
   login adds its own. The credentials reach the check on its standard input, never on a command line;
 - **a one-time password** - required by default: only the servers that ask for one, Local + Timebased One
@@ -76,26 +87,41 @@ by default:
   automatic user creation makes;
 - **remembering a sign-in** - a browser sends the same credentials with every request, and a one-time
   password in them is good for less than a minute, so the bridge remembers a sign-in once checked: by a
-  SHA-256 of the credentials and the address they came from, never the credentials, for 60 minutes
-  without a request and 12 hours at most by default. It forgets it at once when its user changes in
+  SHA-256 of the user name, the password and the address they came from, never the credentials, for 60
+  minutes without a request and 12 hours at most by default. It forgets it when its user changes in
   config.xml - disabled, expired, out of the group, a new password or code - and forgets every one when
   the servers, the group or the one-time password of Settings change, or a chosen server's own settings,
-  and when the bridge stops. Apply keeps them otherwise;
+  and when the bridge stops. Apply keeps them otherwise. Forgetting stops the next request: a session
+  already open in Guacamole - one WebSocket, asked for once - goes on until it ends, and Guacamole's own
+  Active Sessions ends one at once;
+- **a sign-in that ended** - the browser keeps sending the same credentials by itself, its one-time
+  password long past. For a week they are known as a sign-in that ended: still checked - a password
+  alone that is still right signs in again - but a refusal of them is answered with the prompt and
+  never counted against the address, as they were right once. A bridge that starts again, at a boot or
+  an update, knows none of them: a browser still holding old credentials then counts once a minute
+  until its user types new ones;
 - **guessing** - five failed sign-ins from one address in 15 minutes and the address is refused for 15
   minutes, by default (3 to 20, 1 to 1440 minutes): a 429 with its Retry-After, and a line in the audit
   log. An IPv6 address counts by its /64. A sign-in already remembered from a refused address goes on -
-  the address may be shared, a NAT - while new credentials from it are refused. The same wrong
+  the address may be shared, a NAT - while new credentials from it are refused; a sign-in clears the
+  failures of its own user name from its address, her own typos, and nobody else's. The same wrong
   credentials sent again within a minute are answered without a check and counted once, so a browser's
-  parallel requests are one attempt; the same new credentials asked for at once are checked once; four
-  checks run at a time, one at a time from each address;
+  parallel requests are one attempt - "Basic" however the browser writes it; the same new credentials
+  asked for at once are checked once; four checks run at a time, one at a time from each address. So
+  wrong passwords from enough addresses at once keep the four checks busy, two seconds each, and a new
+  sign-in then waits up to 15 seconds and is told to try again (503), while those remembered go on. A
+  directory server that does not answer is a refusal to OPNsense's factory, and is counted as one: while
+  an LDAP or RADIUS server is down, an address is refused once its failed sign-ins are spent. This limit is the gate's
+  only one: OPNsense's Login Protection blocks an address on SSH's port and the web GUI's
+  (`filter.lib.inc`), never on os-caddy's;
 - **the page** - four cards: Caddy (installed, on, running, and the site as the last Apply left it, with
   why where it is not in place), Guacamole (asked once from the firewall at its address, while on - any
   answer is its host reached), today's sign-ins with the bridge running, and today's refusals with the
   addresses refused now. Under them: the address users open, that only a rule of the owner's own on WAN
   lets it in, that Guacamole must take connections from the firewall only, and - where it is so - that
-  the web GUI holds a port Caddy needs, that a password alone signs in, that os-caddy's Auto HTTPS is
-  off. A Sign-ins tab lists the last 20 events, each with what came of it, and the addresses refused
-  now; and Settings.
+  the web GUI holds a port Caddy needs, that a password alone signs in, that ACME's challenges cannot
+  reach os-caddy's ports, that os-caddy's Auto HTTPS leaves the name without a certificate. A Sign-ins
+  tab lists the last 20 events, each with what came of it, and the addresses refused now; and Settings.
 
 ## Setting it up
 
@@ -107,7 +133,18 @@ here: the header "must be stripped from untrusted requests" - the site takes it 
 before the bridge's answer puts it back, and **Guacamole is to take connections from the firewall only**
 (its host's own firewall, or the port it publishes bound to the address the firewall reaches): whoever
 reaches it another way can give any user name. The page asks Guacamole's address once from the firewall
-and says whether it answered; it cannot see who else can reach it.
+and says whether it answered; it cannot see who else can reach it. Three more points on that host:
+
+- **Guacamole's own accounts** - a member of the group, once through the gate, can still post a user
+  name and password of the extension the header authentication is layered on to Guacamole's
+  `/api/tokens`, its default administrator `guacadmin` among them; which extension answers first is
+  Guacamole's order. Change that administrator's password, or remove it once a user of the firewall's
+  is Guacamole's administrator;
+- **nothing between Caddy and Guacamole** - Caddy to Guacamole's own Tomcat, as its images publish it:
+  a proxy such as nginx in between drops header names with an underscore by default
+  (`underscores_in_headers off`), `REMOTE_USER` with them, and nobody would be signed in;
+- **https to Guacamole** - Caddy, and the page's question, check Guacamole's certificate against this
+  firewall's trust store: an authority of its own goes there, in System: Trust (not tried yet).
 
 **os-caddy.** Installed by `install/install.sh` where it is not, off as it installs itself: turn it on in
 Services: Caddy: General Settings. Its pages then show "The configuration contains manual overwrites"
@@ -116,11 +153,19 @@ Services: Caddy: General Settings. Its pages then show "The configuration contai
 **The ports.** Caddy takes 80 and 443 by default, and so does OPNsense's web GUI: 443, and 80 for its
 redirect to HTTPS. Either the web GUI moves - System: Settings: Administration, its TCP port and HTTP
 Redirect, as OPNsense's own Caddy how-to does it - or os-caddy takes other ports (its HTTP Port and HTTPS
-Port), and users type the port. The plugin never moves either; the page says which port is held.
+Port), and users type the port. The plugin never moves either; the page says which port is held. With
+os-caddy on other ports, an ACME authority's challenges - always to ports 80 and 443 of the name - reach
+Caddy only through a port forward of the owner's own on WAN; else os-caddy's DNS provider, or a
+certificate from System: Trust, serves the name.
 
 **The rule.** Nothing is reached from outside until a rule of the owner's own on WAN passes os-caddy's
-HTTPS port to This Firewall - and its HTTP port where ACME's HTTP challenge is used. The plugin adds no
-rule.
+HTTPS port to This Firewall - and, where Caddy's own ACME challenges get the certificate, ports 80 and
+443 of the name to os-caddy's HTTP and HTTPS ports. The plugin adds no rule.
+
+**A certificate renewed.** A certificate of System: Trust renewed in place - by os-acme-client, or a
+lab authority's new one - reaches the name at os-caddy's next start or reload, as it reaches os-caddy's
+own domains: whatever renews it is to reload os-caddy after (configd's `caddy reload`, os-caddy's
+"Reload Caddy service"), or the page's Apply writes it at once.
 
 **This page.** The name, Guacamole's address (`http://192.0.2.10:8080/guacamole/` for its own images),
 the servers, the group, and the certificate; the allowed networks where users come from known places.
@@ -151,13 +196,25 @@ the servers, the group, and the certificate; the allowed networks where users co
   host of the lab, an RDP and an SSH session from a browser on the WAN side behind os-caddy with a valid
   certificate (the plan's acceptance), a wrong password, a user outside the group, a forged
   `REMOTE_USER` from outside, the guessing limit, and Guacamole in a FreeBSD jail on the appliance for
-  one RDP session's cost on the host's processor (measured only on the owner's word). None of it has
-  run: everything below was run away from an appliance;
+  one RDP session's cost on the host's processor, a measurement that brings FreeBSD's packages onto the
+  appliance and has not run. None of it has run: everything below was run away from an appliance;
 - **Caddy's side, measured** - that os-caddy 2.2.3's Caddy takes the site as written - `forward_auth` to
   a Unix socket, `{client_ip}`, `copy_headers`, the route's order - is read from Caddy's and os-caddy's
-  documentation and source, and not measured yet; nor a WebSocket through `forward_auth`;
-- **OPNsense's Login Protection** - whether it reads the plugin's lines in the audit log and blocks a
-  guessing address too is not measured yet; the bridge's own limit does not depend on it;
+  documentation and source, and not measured yet; nor a WebSocket through `forward_auth`; nor the site
+  written again from os-caddy's own start and reload (its caddy_sync), and Caddy as www reading the
+  files written there; nor what a reload of os-caddy - an Apply that changes the site - does to a
+  session already open (os-caddy's Grace Period);
+- **the time of a refusal, measured** - two seconds for each server tried, whatever was wrong, is what
+  the code and its checks say; on an appliance, not measured yet;
+- **ACME, either kind** - no lab name is public, so neither Caddy's own challenges nor os-caddy's DNS
+  provider has got a certificate for this site yet: the lab serves the name with a lab authority's;
+- **OPNsense's Login Protection** - it cannot block the gate: its rules cover SSH's port and the web
+  GUI's, never os-caddy's (`filter.lib.inc`), so the bridge's own limit is the gate's only one. Whether
+  it reads the plugin's lines in the audit log - written in the web GUI's own form - and so locks a
+  mistyping user's address out of the GUI and SSH is not measured yet;
+- **the web GUI on chosen interfaces** - the port lines take a web GUI on Caddy's port as holding it;
+  one bound to chosen interfaces (System: Settings: Administration, Listen Interfaces) holds only their
+  addresses, and whether Caddy starts beside it then is not measured yet;
 - **the cost** - of a check on an appliance, and of the bridge under many requests: not measured yet;
 - **the page in a browser** - not opened yet, in either theme or language.
 
@@ -166,39 +223,49 @@ the servers, the group, and the certificate; the allowed networks where users co
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24 and 26:
 
-- **the bridge** - `tools/test-bridge.py`, 98 checks: Basic credentials read, and every kind that cannot
-  be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its credentials
-  and address, until unused for the idle minutes or older than the lifetime; forgotten when its user
-  changes in config.xml - a new password, disabled, out of the group, its expiry date passed - and all of
-  them when who may sign in changes; a user OPNsense makes during the check remembered at once; refused credentials answered again for a minute without a check; an
-  address refused after its failures with its Retry-After and said in the audit log, counted from
-  nothing once its time is up, a sign-in clearing its failures, one remembered going on; the same new
-  credentials asked at once checked once; one check at a time from an address and four in all; a check
-  that fails never a refusal counted; the status; over its Unix socket, `REMOTE_USER` answered and never
-  read from the request, an `X-Forwarded-For` of the request's own never taken for the address, two
-  `Authorization` headers refused, the socket 0660; the credentials on the check's standard input;
-- **the site** - `tools/test-site.py`, 41 checks: the site in full for each kind of certificate,
+- **the bridge** - `tools/test-bridge.py`, 112 checks: Basic credentials read, and every kind that
+  cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
+  name, password and address - "Basic" however it is written - until unused for the idle minutes or
+  older than the lifetime; forgotten when its user changes in config.xml - a new password, disabled, out
+  of the group, its expiry date passed - and all of them when who may sign in changes; a user OPNsense
+  makes or changes during the check remembered against what config.xml says after it; a sign-in that
+  ended, its credentials sent again by the browser, never counted for a week, a password alone signing
+  in again; refused credentials answered again for a minute without a check; an address refused after
+  its failures with its Retry-After and said in the audit log, counted from nothing once its time is
+  up, a sign-in clearing its own user's failures and nobody else's, one remembered going on; the same
+  new credentials asked at once checked once; one check at a time from an address and four in all; a
+  check that fails never a refusal counted; the status; over its Unix socket, `REMOTE_USER` answered and
+  never read from the request, an `X-Forwarded-For` of the request's own never taken for the address,
+  two `Authorization` headers refused, the socket and its directory opened to the user os-caddy runs
+  Caddy as and following a change of it; the credentials on the check's standard input;
+- **the site** - `tools/test-site.py`, 55 checks: the site in full for each kind of certificate,
   nothing written where it cannot be, text that would break out of the site refused, Apply - validated,
   put back when Caddy refuses it, kept when Caddy refuses its own configuration, reloaded only where it
-  changed and Caddy runs, the certificate's files and modes; the names and addresses taken and refused,
-  one table with the model's; the model's XML and the form in step with the scripts;
-- **the page's status** - `tools/test-status.py`, 26 checks: os-caddy, the site, the address users open,
-  today's counts, the ports the web GUI holds in each case, Guacamole asked for real on the loopback;
-- **OPNsense's side** - `tools/test-auth.php`, 27 checks: the authentication service as the factory
+  changed and Caddy runs, the certificate's files and modes; os-caddy's start and reload - a certificate
+  renewed in place and os-caddy's DNS key written again, no reload asked, the files Caddy's user's; the
+  names and addresses taken and refused, one table with the model's; the model's XML and the form in
+  step with the scripts; what the help and this README say of what the code does;
+- **the page's status** - `tools/test-status.py`, 29 checks: os-caddy, the site and whether it is still
+  what config.xml gives, the address users open, today's counts, the ports the web GUI holds in each
+  case, Guacamole asked for real on the loopback;
+- **OPNsense's side** - `tools/test-auth.php`, 33 checks: the authentication service as the factory
   finds it, its servers with and without a one-time password, its group; `authcheck.php`'s answers and
-  audit lines, and the script run as the bridge runs it. And once, away from the checks, OPNsense 26.7's
+  audit lines, every refusal as long - two seconds for each server tried - and the script run as the
+  bridge runs it, its refusals timed. And once, away from the checks, OPNsense 26.7's
   own `AuthenticationFactory`, `Local`, `LocalTOTP` and `TOTP` classes finding the service by its name
   and signing in a user of the group with a code and a password, refusing her password alone, a user
   outside the group, a server without a one-time password while one is required, and anyone while off;
-- **the model** - `tools/test-model.php`, 19 checks; **the page's API** - `tools/test-mvc.php`, 13
-  checks: Apply's order, the site, os-caddy's reload, the bridge; **the page's script** -
-  `tools/test-page.js`, 31 checks, under node with a stand-in jQuery; **the installation** -
-  `tools/test-install.py`, 47 checks, in a temporary root: every file laid down with its mode and taken
-  away, os-caddy installed where it is not and never removed, the site taken away and os-caddy reloaded
-  at a removal, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`,
-  45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 114 strings the GUI shows is in `source.json`;
-  23 have their Arabic in opnsense-arabic already, the other 91 wait for it there;
+- **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
+  `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
+  at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
+  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 49
+  checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
+  where its version marker is not and never removed - os-caddy-devel left as it is - the removal saying
+  when install.sh installed it, the site taken away and os-caddy reloaded at a removal, the package
+  refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
+  os-blocklists has it;
+- **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
+  23 have their Arabic in opnsense-arabic already, the other 94 wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
@@ -222,7 +289,8 @@ config.xml are kept.
 
 `sh install/uninstall.sh` stops the bridge, takes the site away and reloads os-caddy, and removes the
 plugin's files, its menu entry and what it last did. The settings stay in config.xml, and os-caddy stays
-installed, with its own settings: remove it in System: Firmware: Plugins if nothing else needs it.
+installed, with its own settings: remove it in System: Firmware: Plugins if nothing else needs it - the
+removal's last line says when `install/install.sh` installed it.
 
 **From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package refuses

@@ -22,7 +22,9 @@ asked, nothing done when nothing changed, a site left behind taken away while of
 place is what config.xml gives; the files written as the user os-caddy runs Caddy as, as its setup.sh
 gives its own; Caddy's validate as it is run - its words on a
 refusal, its scratch directory, no caddy, no Caddyfile; and the model's XML and the form in step with
-settings.py - the mount, the defaults and bounds, the kinds of certificate, every field on the form.
+settings.py - the mount, the defaults and bounds, the kinds of certificate, every field on the form;
+and what the help and README say of what the code does and cannot change - ACME's challenges to ports
+80 and 443, a session already open going on, the servers' order, a refusal's time, Login Protection.
 
     python3 tools/test-site.py"""
 import json
@@ -348,6 +350,25 @@ check('the kinds of certificate: settings.py\'s', tuple(x.tag for x in general.f
 form = ET.parse(os.path.join(MVC, 'controllers', 'OPNsense', 'Clientless', 'forms', 'general.xml')).getroot()
 check('the form: every field of the model, in its order, and nothing else',
       [f.findtext('id') for f in form.iter('field')], ['clientless.general.%s' % x.tag for x in general])
+
+# --- what the help and README say of what the code cannot change ------------------------------------------
+
+helps = {f.findtext('id').split('.')[-1]: f.findtext('help') for f in form.iter('field')}
+check('the help: ACME\'s challenges to ports 80 and 443; a session already open goes on, Guacamole ends it; the servers '
+      'in the list\'s order; Guacamole over https trusted by the firewall',
+      ['ports 80 and 443 of the name' in helps['tls'], 'A session already open in Guacamole goes on' in helps['lifetime'],
+       'Active Sessions' in helps['lifetime'], 'in the order this list shows them' in helps['servers'],
+       'trust store' in helps['guacamole']], [True] * 5)
+readme = open(os.path.join(ROOT, 'README.md'), encoding='utf-8').read()
+said = ' '.join(readme.split())
+check('README: every refusal as long; challenges to 80 and 443; what forgetting stops; Login Protection never on '
+      'os-caddy\'s port; a sign-in that ended not counted; the socket by os-caddy\'s user',
+      ['at least two seconds for each server tried' in said, 'sends to ports 80 and 443 of the name' in said,
+       'goes on until it ends, and Guacamole\'s own Active Sessions ends one at once' in said,
+       'never os-caddy\'s' in said, 'never counted against the address' in said,
+       'root alone (0600) with Caddy as root' in said], [True] * 6)
+check('README: nothing of who decides a measurement; ACME\'s challenges no longer said to come to os-caddy\'s ports',
+      ['owner\'s word' in said, 'on os-caddy\'s HTTP and HTTPS ports, which the authority must reach' in said], [False, False])
 
 with tempfile.TemporaryDirectory() as tmp:
     path = os.path.join(tmp, 'db', 'site.json')

@@ -17,7 +17,8 @@ that would break out of the site refused, never written; Apply: os-caddy not ins
 and validated, unchanged, reloaded only while os-caddy is on and running, refused by Caddy and put back,
 os-caddy's own configuration refused and the site kept, Caddy not there to ask, taken away when off, the
 certificate's files and their modes, a write that fails; Caddy's validate as it is run - its words on a
-refusal, its scratch directory, no caddy, no Caddyfile; show.
+refusal, its scratch directory, no caddy, no Caddyfile; and the model's XML and the form in step with
+settings.py - the mount, the defaults and bounds, the kinds of certificate, every field on the form.
 
     python3 tools/test-site.py"""
 import json
@@ -25,6 +26,7 @@ import os
 import stat
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -268,6 +270,27 @@ with tempfile.TemporaryDirectory() as tmp:
     check('no caddy, no Caddyfile: not asked', [caddysite.validate(os.path.join(tmp, 'none'), caddyfile),
                                                caddysite.validate(binary, os.path.join(tmp, 'none'))],
           [(None, 'no caddy'), (None, 'no Caddyfile')])
+
+# --- the model's XML and the form, in step with settings.py -------------------------------------------
+
+MVC = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app')
+model = ET.parse(os.path.join(MVC, 'models', 'OPNsense', 'Clientless', 'Clientless.xml')).getroot()
+general = model.find('items/general')
+check('the model\'s mount: where settings.py reads it', model.findtext('mount'), '//OPNsense/Clientless')
+bounds = {name: (int(general.find(name).findtext('Default')), int(general.find(name).findtext('MinimumValue')),
+                 int(general.find(name).findtext('MaximumValue'))) for name in ('failures', 'lockout', 'idle', 'lifetime')}
+check('the model\'s defaults and bounds: settings.py\'s', bounds,
+      {'failures': (settings.FAILURES, settings.FAILURES_MIN, settings.FAILURES_MAX),
+       'lockout': (settings.LOCKOUT, settings.LOCKOUT_MIN, settings.LOCKOUT_MAX),
+       'idle': (settings.IDLE, settings.IDLE_MIN, settings.IDLE_MAX),
+       'lifetime': (settings.LIFETIME, settings.LIFETIME_MIN, settings.LIFETIME_MAX)})
+check('off by default, a one-time password required by default, ACME by default',
+      (general.find('enabled').findtext('Default'), general.find('otp').findtext('Default'), general.find('tls').findtext('Default')),
+      ('0', '1', 'acme'))
+check('the kinds of certificate: settings.py\'s', tuple(x.tag for x in general.find('tls/OptionValues')), settings.TLS_MODES)
+form = ET.parse(os.path.join(MVC, 'controllers', 'OPNsense', 'Clientless', 'forms', 'general.xml')).getroot()
+check('the form: every field of the model, in its order, and nothing else',
+      [f.findtext('id') for f in form.iter('field')], ['clientless.general.%s' % x.tag for x in general])
 
 with tempfile.TemporaryDirectory() as tmp:
     path = os.path.join(tmp, 'db', 'site.json')

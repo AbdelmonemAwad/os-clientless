@@ -95,6 +95,7 @@ remote.example.com {
 \t\tredir @bare /guacamole/ 302
 \t\treverse_proxy http://192.0.2.10:8080 {
 \t\t\theader_up -Authorization
+\t\t\tstream_close_delay 12h
 \t\t}
 \t}
 }
@@ -110,6 +111,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the route: dropped, REMOTE_USER taken away, asked, sent to the path, proxied - in that order', order, sorted(order))
     check('the credentials never go on to Guacamole', lines[lines.index('\t\treverse_proxy http://192.0.2.10:8080 {') + 1],
           '\t\t\theader_up -Authorization')
+    check('a session open at a reload of Caddy kept for the sign-in\'s lifetime at most',
+          lines[lines.index('\t\treverse_proxy http://192.0.2.10:8080 {') + 2], '\t\t\tstream_close_delay 12h')
+    body, _ = caddysite.text(conf_of(tmp, lambda t: t.replace('<lifetime>12</lifetime>', '<lifetime>3</lifetime>')))
+    check('and that lifetime as Settings has it', '\t\t\tstream_close_delay 3h\n' in body, True)
 
     body, _ = caddysite.text(conf_of(tmp, lambda t: t.replace('<networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>',
                                                               '<networks/>')))

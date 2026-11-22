@@ -41,7 +41,10 @@ by default:
   bridge, below, and copying the `REMOTE_USER` it answers with onto the request; the bare name sent to
   Guacamole's path; and `reverse_proxy` to Guacamole, the browser's credentials taken away first -
   Guacamole is given the user's name, never the password. WebSockets, which Guacamole's client uses,
-  are proxied by Caddy as any request;
+  are proxied by Caddy as any request; Caddy ends every one at a reload - os-caddy's every Apply, and
+  this page's where the site changes - unless told to wait, so the site has it keep them open for the
+  sign-in's lifetime at most (`stream_close_delay`): a session open then goes on, one open when the
+  plugin is turned off too - Guacamole's own Active Sessions ends one at once;
 - **the certificate** - ACME as os-caddy gets its certificates (Caddy's own challenges, which an ACME
   authority sends to ports 80 and 443 of the name - HTTP-01 to 80, TLS-ALPN-01 to 443 - so os-caddy's
   own ports, or forwarded to them on WAN where os-caddy listens on others; and os-caddy's ACME e-mail),
@@ -207,8 +210,7 @@ the servers, the group, and the certificate; the allowed networks where users co
   a Unix socket, `{client_ip}`, `copy_headers`, the route's order - is read from Caddy's and os-caddy's
   documentation and source, and not measured yet; nor a WebSocket through `forward_auth`; nor the site
   written again from os-caddy's own start and reload (its caddy_sync), and Caddy as www reading the
-  files written there; nor what a reload of os-caddy - an Apply that changes the site - does to a
-  session already open (os-caddy's Grace Period);
+  files written there;
 - **the time of a refusal, measured** - two seconds for each server tried, whatever was wrong, is what
   the code and its checks say; on an appliance, not measured yet;
 - **ACME, either kind** - no lab name is public, so neither Caddy's own challenges nor os-caddy's DNS
@@ -243,10 +245,11 @@ node 24 and 26:
   never read from the request, an `X-Forwarded-For` of the request's own never taken for the address,
   two `Authorization` headers refused, the socket and its directory opened to the user os-caddy runs
   Caddy as and following a change of it; the credentials on the check's standard input;
-- **the site** - `tools/test-site.py`, 64 checks: the site in full for each kind of certificate,
+- **the site** - `tools/test-site.py`, 66 checks: the site in full for each kind of certificate,
   nothing written where it cannot be, text that would break out of the site refused, Apply - validated,
   put back when Caddy refuses it, kept when Caddy refuses its own configuration, reloaded only where it
-  changed and Caddy runs, the certificate's files and modes; os-caddy's start and reload - a certificate
+  changed and Caddy runs, the certificate's files and modes, an open session kept at a reload for the
+  sign-in's lifetime; os-caddy's start and reload - a certificate
   renewed in place and os-caddy's DNS key written again, no reload asked, the files Caddy's user's, the
   bridge's socket opened to Caddy's user before Caddy starts; the names and addresses taken and refused,
   one table with the model's; the model's XML and the form in step with the scripts; what the help and

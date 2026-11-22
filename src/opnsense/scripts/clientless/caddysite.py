@@ -26,7 +26,9 @@ through one route, in its order:
     bridge's answer is the browser's - its sign-in prompt among them;
   - the bare name sends the browser to Guacamole's path;
   - reverse_proxy to Guacamole, the browser's credentials taken away first: Guacamole gets the user's
-    name, never the password.
+    name, never the password; a session open when Caddy reloads - os-caddy's every Apply, and this
+    page's where the site changes - kept open for the sign-in's lifetime at most (stream_close_delay),
+    which Caddy otherwise ends at once.
 
 A site Caddy refuses is never left in place: Apply writes it, has Caddy read the whole configuration
 (caddy validate), and on a refusal puts back what was there - when Caddy takes its configuration without
@@ -149,6 +151,9 @@ def text(conf, socket_path=settings.SOCKET):
     lines += [
         '\t\treverse_proxy %s {' % guac['upstream'],
         '\t\t\theader_up -Authorization',
+        # Caddy ends every WebSocket - a Guacamole session - at each reload, os-caddy's own Apply
+        # among them, unless told to wait: an open session goes on for the sign-in's lifetime at most
+        '\t\t\tstream_close_delay %dh' % conf.get('lifetime', settings.LIFETIME),
         '\t\t}',
         '\t}',
         '}',

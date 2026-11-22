@@ -373,9 +373,8 @@ check('the sign-ins: each with what came of it, newest first', rows(), [
     [when(at - 20), 'eve', '198.51.100.50', 'address refused for 15 min'],
     [when(at - 30), 'alice', '198.51.100.7', 'not checked']]);
 check('the sign-ins there: the line saying there are none hidden', element('cl-none').shown, false);
-check('the WAN rule and Guacamole\'s trust are explanations: behind full help, inside the line that is shown while on', [
-    /<div id="cl-wan" style="display: none;"><div id="cl-wan-help" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
-    /<div id="cl-trust" style="display: none;"><div id="cl-trust-help" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
+check('the WAN rule and Guacamole\'s trust stay lines the owner acts on; only the Guacamole paragraph is behind full help', [
+    /<div id="cl-wan" style="display: none;"><\/div>/.test(volt), /<div id="cl-trust" style="display: none;"><\/div>/.test(volt),
     /<div class="hidden" data-for="help_for_page">\{\{ lang\._\('Guacamole on its own host, behind os-caddy: /.test(volt)],
     [true, true, true]);
 check('the Sign-ins tab opens with its line and the full help switch', [/<div id="signins"[^>]*>\s*<div class="cl-bar clearfix">/.test(volt),
@@ -491,9 +490,9 @@ check('the address and an error with markup: written as text', [shown('cl-addres
     ['Users open https://x/<b>', '&lt;i&gt;']);
 
 status({state: 'unreadable', error: {message: 'No answer could be read.'}});
-check('an answer that cannot be read: one red card, its words, every line hidden, no sign-in listed',
-    [cards().map(c => [c.cls, c.value, c.sub]), LINES.map(shown), rows()],
-    [[['bad', 'Its status could not be read.', 'No answer could be read.']], LINES.map(() => null), []]);
+check('an answer that cannot be read: one red card, its words, every line hidden, no sign-in listed, no line saying none',
+    [cards().map(c => [c.cls, c.value, c.sub]), LINES.map(shown), rows(), element('cl-none').shown],
+    [[['bad', 'Its status could not be read.', 'No answer could be read.']], LINES.map(() => null), [], false]);
 
 /* Apply */
 asked.length = 0;

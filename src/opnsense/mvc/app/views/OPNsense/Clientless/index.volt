@@ -103,14 +103,8 @@
         }
 
         /* the quiet lines under the cards, each shown only when it has something to say */
-        const LINES = ['#cl-address', '#cl-https', '#cl-http', '#cl-otp', '#cl-acme', '#cl-auto', '#cl-error', '#cl-locked'];
-
-        /* an explanation under the cards: its text in the inner element, which full help shows; the outer one
-           shown only while it holds */
-        function explain(id, text) {
-            $(id + '-help').text(text || '');
-            $(id).toggle(!!text);
-        }
+        const LINES = ['#cl-address', '#cl-wan', '#cl-trust', '#cl-https', '#cl-http', '#cl-otp', '#cl-acme', '#cl-auto', '#cl-error',
+            '#cl-locked'];
 
         function line(id, text) {
             const $line = $(id);
@@ -150,9 +144,8 @@
                 $.each(LINES, function (i, id) {
                     line(id, '');
                 });
-                explain('#cl-wan', '');
-                explain('#cl-trust', '');
                 $('#cl-recent').empty();
+                $('#cl-none').hide();
                 return;
             }
             const on = !!d.enabled;
@@ -207,8 +200,8 @@
 
             const p = d.ports || {};
             line('#cl-address', on && d.address ? plain("{{ lang._('Users open %s') }}").replace('%s', plain(d.address)) : '');
-            explain('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
-            explain('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
+            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
+            line('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
             line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', number(p.https)) : '');
             line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', number(p.http)) : '');
             line('#cl-otp', on && !d.otp ? plain("{{ lang._('A password alone signs in: no one-time password is asked.') }}") : '');
@@ -294,11 +287,11 @@
 <div class="xgs-cards xgs-top" id="cl-cards"></div>
 <div class="text-muted clearfix cl-lines">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-    {# explanations: shown with full help; the WAN rule and Guacamole's trust only while it is on #}
+    {# the explanation: shown with full help; the WAN rule and Guacamole's trust stay lines, the owner acts on them #}
     <div class="hidden" data-for="help_for_page">{{ lang._('Guacamole on its own host, behind os-caddy: each request is let through only once this firewall\'s own servers have signed its user in - a member of the group, with a one-time password where one is required.') }}</div>
     <div id="cl-address" style="display: none;"></div>
-    <div id="cl-wan" style="display: none;"><div id="cl-wan-help" class="hidden" data-for="help_for_page"></div></div>
-    <div id="cl-trust" style="display: none;"><div id="cl-trust-help" class="hidden" data-for="help_for_page"></div></div>
+    <div id="cl-wan" style="display: none;"></div>
+    <div id="cl-trust" style="display: none;"></div>
     <div id="cl-https" class="text-warning" style="display: none;"></div>
     <div id="cl-http" class="text-warning" style="display: none;"></div>
     <div id="cl-otp" class="text-warning" style="display: none;"></div>

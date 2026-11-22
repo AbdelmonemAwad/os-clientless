@@ -32,25 +32,21 @@ if [ -f /var/db/os-clientless/caddy-reload ] && [ -f /usr/local/opnsense/service
 	/usr/local/sbin/configctl caddy reload > /dev/null 2>&1 || true
 fi
 
-# The menu file place-menu.sh wrote is not one of the package's files, so pkg left it, and the
-# model's directory with it. The menu is cached by PHP in /var/lib/php/tmp on 26.7, in /tmp before;
-# the page as PHP compiled it, in /var/lib/php/cache.
+# The menu file place-menu.sh wrote is not one of the package's files, so pkg left it, and its
+# directory with it. The menu is cached by PHP in /var/lib/php/tmp on 26.7, in /tmp before; the page
+# as PHP compiled it, in /var/lib/php/cache.
 rm -f /usr/local/opnsense/mvc/app/models/OPNsense/Clientless/Menu/Menu.xml
-rmdir /usr/local/opnsense/mvc/app/models/OPNsense/Clientless/Menu /usr/local/opnsense/mvc/app/models/OPNsense/Clientless 2>/dev/null || true
+rmdir /usr/local/opnsense/mvc/app/models/OPNsense/Clientless/Menu 2>/dev/null || true
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /tmp/opnsense_menu_cache.xml
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_clientless_*' -delete 2> /dev/null || true
 
 # Nor what Python compiles beside a script it imports, which would keep the scripts' directory; nor
 # what the bridge last did in /var/db; nor its socket's directory; nor what the self-update keeps; nor
-# the pidfiles if the bridge had to be killed. The plugin's own directories go once empty: pkg removes
-# the files it laid down, and not every directory.
+# the pidfiles if the bridge had to be killed. The directories of the package's files are pkg's: it
+# removes them once empty, after this script; each one removed here was a "pkg: unlinkat(...): No such
+# file or directory" line in the removal's output (OPNsense 26.7.9).
 rm -rf /usr/local/opnsense/scripts/clientless/__pycache__ /var/db/os-clientless /var/run/os-clientless \
     /usr/local/share/os-clientless
 rm -f /var/run/clientless.pid /var/run/clientless.daemon.pid
-for d in /usr/local/opnsense/scripts/clientless /usr/local/opnsense/mvc/app/library/OPNsense/Clientless \
-    /usr/local/opnsense/mvc/app/controllers/OPNsense/Clientless /usr/local/opnsense/mvc/app/models/OPNsense/Clientless \
-    /usr/local/opnsense/mvc/app/views/OPNsense/Clientless; do
-	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
-done
 
 echo "Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed"

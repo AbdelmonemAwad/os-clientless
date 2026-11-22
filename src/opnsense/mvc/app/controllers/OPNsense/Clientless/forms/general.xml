@@ -19,7 +19,7 @@
         <id>clientless.general.guacamole</id>
         <label>Guacamole</label>
         <type>text</type>
-        <help>Guacamole's address on its own host, as this firewall reaches it: http://192.0.2.10:8080/guacamole/ for its own images. Its header authentication is to be on, reading REMOTE_USER - its default - and it is to take connections from this firewall only: whoever reaches it another way can give any user name. Over https, its certificate is to be one this firewall trusts - an authority of your own added to its trust store in System: Trust.</help>
+        <help>Guacamole's address on its own host, as this firewall reaches it: http://192.0.2.10:8080/guacamole/ for its own images. Its header authentication is to be on, reading REMOTE_USER - its default - and it is to take connections from this firewall only: whoever reaches it another way can give any user name. Over https, its certificate is to be one this firewall trusts - an authority of your own added to its trust store in System: Trust; Caddy reads that store when it starts, so turn os-caddy off and on again, each with Apply, once one is added.</help>
     </field>
     <field>
         <id>clientless.general.servers</id>

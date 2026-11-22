@@ -152,7 +152,9 @@ and says whether it answered; it cannot see who else can reach it. Three more po
   a proxy such as nginx in between drops header names with an underscore by default
   (`underscores_in_headers off`), `REMOTE_USER` with them, and nobody would be signed in;
 - **https to Guacamole** - Caddy, and the page's question, check Guacamole's certificate against this
-  firewall's trust store: an authority of its own goes there, in System: Trust (not tried yet).
+  firewall's trust store: an authority of its own goes there, in System: Trust. The page asks with the
+  store as it is now, and Caddy with the store as it was when Caddy started - a reload does not read it
+  again: once the authority is added, os-caddy is turned off and on again, each with Apply.
 
 **os-caddy.** Installed by `install/install.sh` where it is not, off as it installs itself: turn it on in
 Services: Caddy: General Settings. Its pages then show "The configuration contains manual overwrites"

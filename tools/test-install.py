@@ -21,8 +21,8 @@ os-caddy-devel's counts - and marked so - or said when it cannot be - the site's
 reload only where the site changed, the bridge stopped while off and started again on the code just copied
 while on, configd told, the page as PHP compiled it thrown away and no other page's, the bridge started and
 stopped by the rc script and a pidfile believed only when its process is the bridge's, the bridge stopped and
-the site taken away - os-caddy reloaded - before the files go, nothing of the plugin left by the removal and
-by the package's, os-caddy never removed and the removal saying when install.sh installed it, the package
+the files gone and then the site taken away - os-caddy reloaded once the hook that would write it again is gone -
+nothing of the plugin left by the removal and by the package's, os-caddy never removed and the removal saying when install.sh installed it, the package
 refused without os-caddy, nothing done by the old package in an upgrade, and every configd action the scripts
 ask for in the plugin's actions file or os-caddy's.
 
@@ -400,7 +400,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: the bridge stopped first, while the hook is there, then what the rc script did not find',
           calls[:3], ['rc.d clientless onestop hook=yes', 'pkill -f daemon: [c]lientless\\[',
                       'pkill -f %s/usr/local/opnsense/scripts/[c]lientless/' % box.fake])
-    check('uninstall.sh: then the site taken away and os-caddy\'s own reload', calls[3:4], ['configctl caddy reload hook=yes'])
+    check('uninstall.sh: then the site taken away and os-caddy\'s own reload, once the hook that would write it again is gone',
+          calls[3:4], ['configctl caddy reload hook=no'])
     check('uninstall.sh: nothing of the plugin left - files, the authentication service, menu, state, socket, pidfiles, '
           'the site and its certificate, compiled page', box.plugin_files(), [])
     check('uninstall.sh: os-caddy, its other sites and another page as PHP compiled it left',
@@ -462,9 +463,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('pre-deinstall.sh in an upgrade: nothing done, the site kept', (rc, box.called(), box.there([SITE])), (0, [], [SITE]))
     rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': ''})
     check('pre-deinstall.sh in a removal: the bridge stopped, and what the rc script did not find; the site taken away, '
-          'os-caddy reloaded', (box.called(), box.there([SITE] + CERTS)),
+          'os-caddy\'s reload left to post-deinstall, the hook being still there',
+          (box.called(), box.there([SITE] + CERTS), box.there([STATE + '/caddy-reload'])),
           (['rc.d clientless onestop', 'pkill -f daemon: [c]lientless\\[',
-            'pkill -f %s/usr/local/opnsense/scripts/[c]lientless/' % box.fake, 'configctl caddy reload hook=yes'], []))
+            'pkill -f %s/usr/local/opnsense/scripts/[c]lientless/' % box.fake], [], [STATE + '/caddy-reload']))
     box.write(box.fake + STATE + '/status.json', '{}')
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': 'true'})
@@ -483,9 +485,13 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
     check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, the state, the socket, the '
           'self-update\'s files, the pidfile, the compiled page, the directories', box.plugin_files(), [])
-    check('post-deinstall.sh: configd told, said, os-caddy kept', (box.called(), out.strip().splitlines()[-1], box.there([CADDY])),
-          (['service configd restart'], 'Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed',
-           [CADDY]))
+    check('post-deinstall.sh: configd told, os-caddy reloaded with the hook gone, said, os-caddy kept',
+          (box.called(), out.strip().splitlines()[-1], box.there([CADDY])),
+          (['service configd restart', 'configctl caddy reload hook=no'],
+           'Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed', [CADDY]))
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
+    check('post-deinstall.sh with no site taken away: os-caddy not reloaded', box.called(), ['service configd restart'])
 
     # every configd action the scripts and the page's API ask for is in the plugin's actions file, or os-caddy's
     actions = open(os.path.join(ROOT, 'src/opnsense/service/conf/actions.d/actions_clientless.conf'), encoding='utf-8').read()

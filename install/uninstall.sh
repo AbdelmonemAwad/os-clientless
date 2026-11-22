@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 #
-# Remove Clientless Access: the bridge stopped, the site os-caddy serves for it taken away and os-caddy
-# reloaded, its files, its place in the menu and among the services and the authentication services,
-# the page as PHP compiled it, and its state in /var/db/os-clientless - what the bridge last did. It
+# Remove Clientless Access: the bridge stopped, its files, its place in the menu and among the services
+# and the authentication services, then the site os-caddy serves for it taken away and os-caddy reloaded
+# once its hook is gone, the page as PHP compiled it, and its state in /var/db/os-clientless - what the bridge last did. It
 # changes nothing on the firewall but what it laid down: no rule, no user, no other site of os-caddy's.
 # Kept: the settings in config.xml, and os-caddy itself, which has settings and a page of its own.
 
@@ -15,17 +15,6 @@
 # started; the brackets keep the patterns from matching a shell that carries this text
 /bin/pkill -f 'daemon: [c]lientless\[' 2> /dev/null || true
 /bin/pkill -f '/usr/local/opnsense/scripts/[c]lientless/' 2> /dev/null || true
-
-# the site os-caddy imports and its certificate, then os-caddy's own reload, so the name is served no more
-SITE=
-for f in /usr/local/etc/caddy/caddy.d/clientless.conf /usr/local/etc/caddy/certificates/os-clientless.pem \
-    /usr/local/etc/caddy/certificates/os-clientless.key; do
-    [ -e "${f}" ] && SITE=yes
-    rm -f "${f}"
-done
-if [ -n "${SITE}" ] && [ -f /usr/local/opnsense/service/conf/actions.d/actions_caddy.conf ]; then
-    configctl caddy reload > /dev/null 2>&1 || true
-fi
 
 # the hook, the rc script, the actions and the authentication service, then everything else src/ lays down
 rm -f /usr/local/etc/inc/plugins.inc.d/clientless.inc
@@ -40,6 +29,18 @@ rm -rf /usr/local/opnsense/mvc/app/models/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/controllers/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/views/OPNsense/Clientless
 rm -rf /usr/local/opnsense/mvc/app/library/OPNsense/Clientless
+# then the site os-caddy imports and its certificate, and os-caddy's own reload, so the name is served no
+# more - once the hook is gone: os-caddy's reload runs every plugin's caddy_sync, and this plugin's would
+# write the site again while its settings say on
+SITE=
+for f in /usr/local/etc/caddy/caddy.d/clientless.conf /usr/local/etc/caddy/certificates/os-clientless.pem \
+    /usr/local/etc/caddy/certificates/os-clientless.key; do
+    [ -e "${f}" ] && SITE=yes
+    rm -f "${f}"
+done
+if [ -n "${SITE}" ] && [ -f /usr/local/opnsense/service/conf/actions.d/actions_caddy.conf ]; then
+    configctl caddy reload > /dev/null 2>&1 || true
+fi
 # whether install/install.sh installed os-caddy, said in the last line once its record is gone
 CADDY_NOTE=
 if [ -f /usr/local/share/os-clientless/caddy-installed ]; then

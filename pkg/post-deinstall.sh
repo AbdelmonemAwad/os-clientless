@@ -2,7 +2,8 @@
 # Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
 #
 # Run by pkg(8) after the files of os-clientless have been removed. The bridge was stopped and the site
-# taken away in pre-deinstall, while the rc script that stops it was there. Kept: the settings in
+# taken away in pre-deinstall, while the rc script that stops it was there; os-caddy is reloaded here,
+# with the hook gone. Kept: the settings in
 # config.xml, and os-caddy.
 #
 # Should pkg run it in an upgrade, where nothing is to go, PKG_UPGRADE is set: what the bridge last
@@ -22,6 +23,13 @@ fi
 if [ -f /usr/local/etc/rc.configure_plugins ]; then
 	echo "Reloading plugin configuration"
 	/usr/local/etc/rc.configure_plugins POST_DEINSTALL
+fi
+
+# the site pre-deinstall took away served no more: os-caddy's own reload, now that the hook that would
+# write the site again is gone with the package's files
+if [ -f /var/db/os-clientless/caddy-reload ] && [ -f /usr/local/opnsense/service/conf/actions.d/actions_caddy.conf ] && \
+    [ -f /usr/local/sbin/configctl ]; then
+	/usr/local/sbin/configctl caddy reload > /dev/null 2>&1 || true
 fi
 
 # The menu file place-menu.sh wrote is not one of the package's files, so pkg left it, and the

@@ -269,11 +269,11 @@ node 24 and 26:
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 49
+  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 50
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - the removal saying
-  when install.sh installed it, the site taken away and os-caddy reloaded at a removal, the package
-  refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
+  when install.sh installed it, the site taken away and os-caddy reloaded at a removal once the hook
+  is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
   os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
   23 have their Arabic in opnsense-arabic already, the other 94 wait for it there;

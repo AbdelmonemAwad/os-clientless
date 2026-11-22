@@ -3,7 +3,7 @@
 #
 # Run by pkg(8) before the files of os-clientless are removed. The rc script that stops the bridge is a
 # packaged file: by post-deinstall it is gone. So the bridge is stopped here, and the site os-caddy
-# serves for it taken away, with os-caddy's own reload, while configd still knows os-caddy's action.
+# serves for it taken away; os-caddy's own reload is post-deinstall's, once the hook is gone.
 #
 # pkg runs the old package's pre-deinstall in an upgrade too, where nothing is to go: the bridge and
 # the site stay, and the new package's post-install writes the site and starts the bridge again with the
@@ -26,6 +26,8 @@ for f in /usr/local/etc/caddy/caddy.d/clientless.conf /usr/local/etc/caddy/certi
 	[ -e "${f}" ] && SITE=yes
 	rm -f "${f}"
 done
-if [ -n "${SITE}" ] && [ -f /usr/local/opnsense/service/conf/actions.d/actions_caddy.conf ] && [ -f /usr/local/sbin/configctl ]; then
-	/usr/local/sbin/configctl caddy reload > /dev/null 2>&1 || true
+# os-caddy's reload waits for post-deinstall: it runs every plugin's caddy_sync, and this plugin's hook,
+# a packaged file still there now, would write the site again while its settings say on
+if [ -n "${SITE}" ]; then
+	mkdir -p /var/db/os-clientless && : > /var/db/os-clientless/caddy-reload
 fi

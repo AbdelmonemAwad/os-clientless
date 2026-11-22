@@ -13,9 +13,11 @@
  * running, running with the site in place, refused by Caddy with Caddy's words, refused for a setting,
  * not yet written, not read by Caddy; Guacamole reached, not reached with why, not set, not asked while
  * off; today's sign-ins with the bridge running or not; today's refusals and the addresses refused now -
- * the lines under them: the address users open, the WAN rule, Guacamole's trust in REMOTE_USER, the web
- * GUI on Caddy's ports, a password alone, os-caddy's Auto HTTPS off, a check that could not be made; the
- * sign-ins, each with what came of it, and the addresses refused now; every value written as text, so
+ * the lines under them: the address users open, the WAN rule and Guacamole's trust in REMOTE_USER - both
+ * explanations, behind full help - the web GUI on Caddy's ports, a password alone, os-caddy's
+ * Auto HTTPS off, a check that could not be made; the
+ * sign-ins, each with what came of it, the addresses refused now, and why none is listed - off first - and
+ * the Sign-ins tab's line and full help switch; every value written as text, so
  * markup in one is shown and never run; an answer that cannot be read; Apply, saved first, then the
  * site, os-caddy and the bridge, the cards drawn from its answer and read again a moment after.
  *
@@ -301,8 +303,10 @@ function cards() {
     }));
 }
 
+/* a line's text; an explanation's is in its inner element, the one full help shows */
 function shown(id) {
-    return element(id).shown ? element(id).text : null;
+    const inner = volt.indexOf('id="' + id + '-help"') >= 0 ? element(id + '-help') : element(id);
+    return element(id).shown ? inner.text : null;
 }
 
 function rows() {
@@ -369,6 +373,17 @@ check('the sign-ins: each with what came of it, newest first', rows(), [
     [when(at - 20), 'eve', '198.51.100.50', 'address refused for 15 min'],
     [when(at - 30), 'alice', '198.51.100.7', 'not checked']]);
 check('the sign-ins there: the line saying there are none hidden', element('cl-none').shown, false);
+check('the WAN rule and Guacamole\'s trust are explanations: behind full help, inside the line that is shown while on', [
+    /<div id="cl-wan" style="display: none;"><div id="cl-wan-help" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
+    /<div id="cl-trust" style="display: none;"><div id="cl-trust-help" class="hidden" data-for="help_for_page"><\/div><\/div>/.test(volt),
+    /<div class="hidden" data-for="help_for_page">\{\{ lang\._\('Guacamole on its own host, behind os-caddy: /.test(volt)],
+    [true, true, true]);
+check('the Sign-ins tab opens with its line and the full help switch', [/<div id="signins"[^>]*>\s*<div class="cl-bar clearfix">/.test(volt),
+    volt.indexOf('id="show_all_help_signins"') > 0], [true, true]);
+status(with_({recent: []}));
+check('on, no sign-in yet: said, and where the rest are', shown('cl-none'),
+    'No sign-in since the bridge started: the last 20 are kept, the audit log has them all (System: Log Files: Audit).');
+status(base);
 
 /* os-caddy */
 const caddy = {
@@ -462,7 +477,7 @@ status(with_({state: 'off', enabled: false, bridge: {running: false, users: []},
 check('off: grey cards but a running Caddy, Guacamole not asked, no line', [cards().map(c => [c.cls, c.value, c.sub]), LINES.map(shown)],
     [[['ok', 'running', ' '], ['', 'not asked', 'asked while on'], ['', '0', 'off'], ['', '0', 'no address refused now']],
         LINES.map(() => null)]);
-check('no sign-in yet: said', element('cl-none').shown, true);
+check('off, no sign-in listed: it is off, and where to turn it on', shown('cl-none'), 'Clientless Access is off: turn it on in Settings.');
 status(with_({state: 'off', enabled: false, caddy: {installed: false, enabled: false, running: false}}));
 check('off, os-caddy not installed: the Caddy card grey, its way to install', [cards()[0].cls, cards()[0].value, cards()[0].sub],
     ['', 'not installed', 'System: Firmware: Plugins, os-caddy']);

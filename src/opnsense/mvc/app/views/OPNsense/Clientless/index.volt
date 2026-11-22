@@ -26,6 +26,9 @@
     .cl-lines { padding: 0 0 10px; }
     .cl-lines > div { margin-top: 2px; }
     .cl-recent td { overflow-wrap: anywhere; }
+    /* the tab's one line of context; the full help switch at the end of the line */
+    .cl-bar { padding: 10px 15px; }
+    .cl-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -100,8 +103,14 @@
         }
 
         /* the quiet lines under the cards, each shown only when it has something to say */
-        const LINES = ['#cl-address', '#cl-wan', '#cl-trust', '#cl-https', '#cl-http', '#cl-otp', '#cl-acme', '#cl-auto', '#cl-error',
-            '#cl-locked'];
+        const LINES = ['#cl-address', '#cl-https', '#cl-http', '#cl-otp', '#cl-acme', '#cl-auto', '#cl-error', '#cl-locked'];
+
+        /* an explanation under the cards: its text in the inner element, which full help shows; the outer one
+           shown only while it holds */
+        function explain(id, text) {
+            $(id + '-help').text(text || '');
+            $(id).toggle(!!text);
+        }
 
         function line(id, text) {
             const $line = $(id);
@@ -141,6 +150,8 @@
                 $.each(LINES, function (i, id) {
                     line(id, '');
                 });
+                explain('#cl-wan', '');
+                explain('#cl-trust', '');
                 $('#cl-recent').empty();
                 return;
             }
@@ -196,8 +207,8 @@
 
             const p = d.ports || {};
             line('#cl-address', on && d.address ? plain("{{ lang._('Users open %s') }}").replace('%s', plain(d.address)) : '');
-            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
-            line('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
+            explain('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
+            explain('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
             line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', number(p.https)) : '');
             line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', number(p.http)) : '');
             line('#cl-otp', on && !d.otp ? plain("{{ lang._('A password alone signs in: no one-time password is asked.') }}") : '');
@@ -234,7 +245,9 @@
                     .append($('<td/>').text(plain(e.source)))
                     .append($('<td/>').text(plain(what))));
             });
-            $('#cl-none').toggle(!(d.recent || []).length);
+            /* none listed: why - off first - and where the rest are */
+            $('#cl-none').text(plain(on ? "{{ lang._('No sign-in since the bridge started: the last 20 are kept, the audit log has them all (System: Log Files: Audit).') }}" :
+                "{{ lang._('Clientless Access is off: turn it on in Settings.') }}")).toggle(!(d.recent || []).length);
             line('#cl-locked', (d.locked || []).length ? plain("{{ lang._('Refused now:') }}") + ' ' + $.map(d.locked, function (x) {
                 return plain(x.shown || x.source) + ' (' + plain("{{ lang._('until %s') }}").replace('%s', when(x.until)) + ')';
             }).join(', ') + '.' : '');
@@ -281,10 +294,11 @@
 <div class="xgs-cards xgs-top" id="cl-cards"></div>
 <div class="text-muted clearfix cl-lines">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-    <div>{{ lang._('Guacamole on its own host, behind os-caddy: each request is let through only once this firewall\'s own servers have signed its user in - a member of the group, with a one-time password where one is required.') }}</div>
+    {# explanations: shown with full help; the WAN rule and Guacamole's trust only while it is on #}
+    <div class="hidden" data-for="help_for_page">{{ lang._('Guacamole on its own host, behind os-caddy: each request is let through only once this firewall\'s own servers have signed its user in - a member of the group, with a one-time password where one is required.') }}</div>
     <div id="cl-address" style="display: none;"></div>
-    <div id="cl-wan" style="display: none;"></div>
-    <div id="cl-trust" style="display: none;"></div>
+    <div id="cl-wan" style="display: none;"><div id="cl-wan-help" class="hidden" data-for="help_for_page"></div></div>
+    <div id="cl-trust" style="display: none;"><div id="cl-trust-help" class="hidden" data-for="help_for_page"></div></div>
     <div id="cl-https" class="text-warning" style="display: none;"></div>
     <div id="cl-http" class="text-warning" style="display: none;"></div>
     <div id="cl-otp" class="text-warning" style="display: none;"></div>
@@ -303,6 +317,12 @@
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}
     </div>
     <div id="signins" class="tab-pane">
+        <div class="cl-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_signins"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('The last sign-ins through this firewall, newest first.') }}</span>
+        </div>
         <div id="cl-locked" class="text-warning" style="display: none; padding: 10px 15px 0;"></div>
         <table class="table table-striped table-condensed cl-recent">
             <thead>
@@ -315,7 +335,7 @@
             </thead>
             <tbody id="cl-recent"></tbody>
         </table>
-        <div id="cl-none" class="text-muted" style="padding: 0 15px 15px;">{{ lang._('No sign-in since the bridge started: the last 20 are kept, the audit log has them all (System: Log Files: Audit).') }}</div>
+        <div id="cl-none" class="text-muted" style="display: none; padding: 0 15px 15px;"></div>
     </div>
 </div>
 

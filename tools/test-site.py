@@ -351,6 +351,64 @@ form = ET.parse(os.path.join(MVC, 'controllers', 'OPNsense', 'Clientless', 'form
 check('the form: every field of the model, in its order, and nothing else',
       [f.findtext('id') for f in form.iter('field')], ['clientless.general.%s' % x.tag for x in general])
 
+# --- os-caddy's start: the bridge's socket opened to Caddy's user before Caddy runs ------------------------
+
+
+class Socket:
+    """the socket's (group, mode) as the bridge leaves it, opened to www after the n-th look past the HUP"""
+
+    def __init__(self, now, after=None, looks=3):
+        self.now, self.after, self.looks, self.hups, self.slept = now, after, looks, [], 0
+
+    def access(self):
+        if self.hups and self.after is not None:
+            self.looks -= 1
+            if self.looks <= 0:
+                self.now = self.after
+        return self.now
+
+    def signal(self, pid, number):
+        self.hups.append((pid, number))
+
+    def sleep(self, seconds):
+        self.slept += 1
+
+
+def follows(sock, user, pid=4242):
+    return caddysite.follow(user, access=sock.access, pid=lambda: pid, signal_to=sock.signal, sleep=sock.sleep, wait=1.0)
+
+
+sock = Socket(('wheel', 0o600), ('www', 0o660))
+check('Caddy about to start as www, the socket root\'s alone: the bridge asked to read config.xml again and waited for',
+      (follows(sock, 'www'), len(sock.hups), sock.hups[0][0], sock.slept), ('followed', 1, 4242, 3))
+sock = Socket(('www', 0o660))
+check('the socket already open to www: nothing asked', (follows(sock, 'www'), sock.hups), ('open', []))
+sock = Socket(('www', 0o660), ('wheel', 0o600), looks=1)
+check('back to root: the socket narrowed again before Caddy starts as root', (follows(sock, 'root'), len(sock.hups)), ('followed', 1))
+sock = Socket(('wheel', 0o600))
+check('a bridge that does not follow: waited for a while at most, and said', (follows(sock, 'www'), sock.slept), ('late', 10))
+sock = Socket(None)
+check('no socket - the plugin off, no bridge: nothing asked', (follows(sock, 'www'), sock.hups), (None, []))
+sock = Socket(('wheel', 0o600))
+check('a socket left with no bridge behind it: nothing asked', (follows(sock, 'www', pid=None), sock.hups), (None, []))
+seen = []
+with tempfile.TemporaryDirectory() as tmp:
+    made = files(tmp)
+    kept_own = caddysite.own
+    caddysite.own = lambda where, user: None
+    www = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>certificate</tls>').replace('<certificate/>', '<certificate>cert-one</certificate>'))
+    result = caddysite.sync(follows=lambda user: seen.append(user) or 'followed', conf=www, files=made, check=Caddy(),
+                            running=lambda: True, installed=True, now=lambda: 1795000000)
+    caddysite.own = kept_own
+check('os-caddy\'s start or reload: the bridge followed for the user os-caddy runs Caddy as, and said in the result',
+      (seen, result['bridge'], result['by']), (['www'], 'followed', 'os-caddy'))
+pidfile = os.path.join(tempfile.gettempdir(), 'clientless-test-%d.pid' % os.getpid())
+with open(pidfile, 'w') as handle:
+    handle.write('%d\n' % os.getpid())
+check('a pidfile whose process is not the bridge: no bridge', caddysite.bridge_pid(pidfile), None)
+os.unlink(pidfile)
+check('no pidfile: no bridge', caddysite.bridge_pid(pidfile), None)
+
 # --- what the help and README say of what the code cannot change ------------------------------------------
 
 helps = {f.findtext('id').split('.')[-1]: f.findtext('help') for f in form.iter('field')}

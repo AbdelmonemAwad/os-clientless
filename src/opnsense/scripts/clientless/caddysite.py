@@ -8,7 +8,8 @@
     caddysite.py apply    the site written as Settings has it - or taken away while off - kept only once
                           Caddy has read it, and whether os-caddy is to be reloaded: one JSON object
     caddysite.py sync     the same, from os-caddy's own start and reload (its caddy_sync, which
-                          plugins.inc.d/clientless.inc answers): no reload asked, os-caddy being in one
+                          plugins.inc.d/clientless.inc answers): no reload asked, os-caddy being in one;
+                          and a running bridge's socket opened to the user Caddy is about to run as
     caddysite.py show     the site as Apply would write it, nothing written
 
 os-caddy's Caddyfile imports /usr/local/etc/caddy/caddy.d/*.conf, "user specific configuration out of
@@ -46,6 +47,8 @@ import ipaddress
 import json
 import os
 import re
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -66,6 +69,10 @@ LOCK = settings.STATE_DIR + '/site.lock'
 # the owner os-caddy's setup.sh gives its files, by the user it runs Caddy as (/etc/rc.conf.d/caddy)
 OWNERS = {'root': ('root', 'wheel'), 'www': ('www', 'www')}
 CADDY_PID = '/var/run/caddy/caddy.pid'
+# the bridge (rc.d/clientless's pidfile), and its socket as it opens it to each user os-caddy runs Caddy
+# as - (group, mode), bridge.py's ACCESS
+BRIDGE_PID = '/var/run/clientless.pid'
+SOCKET_ACCESS = {'root': ('wheel', 0o600), 'www': ('www', 0o660)}
 HEADER = 'REMOTE_USER'
 CLIENT = 'X-Clientless-Client'
 HEAD = ('# Clientless Access (os-clientless): written by its page\'s Apply, and again at each one - a change\n'
@@ -327,12 +334,68 @@ def apply(conf=None, files=None, check=validate, running=caddy_running, installe
     return out
 
 
-def sync(**given):
+def bridge_pid(path=BRIDGE_PID):
+    """The running bridge's pid, from its pidfile, when the process behind it is the bridge - as
+    rc.d/clientless believes it - else None."""
+    try:
+        with open(path, encoding='ascii') as handle:
+            pid = int(handle.read().split()[0])
+        os.kill(pid, 0)
+        args = subprocess.run(['/bin/ps', '-ww', '-o', 'args=', '-p', str(pid)], capture_output=True,
+                              text=True, timeout=5).stdout
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+    return pid if pid > 1 and 'bridge.py run' in args else None
+
+
+def socket_access(path=settings.SOCKET):
+    """(group, mode) of the bridge's socket, or None where there is none."""
+    try:
+        found = os.stat(path)
+    except OSError:
+        return None
+    try:
+        group = grp.getgrgid(found.st_gid).gr_name if grp is not None else str(found.st_gid)
+    except KeyError:
+        group = str(found.st_gid)
+    return group, stat.S_IMODE(found.st_mode)
+
+
+def follow(user, access=socket_access, pid=bridge_pid, signal_to=os.kill, sleep=time.sleep, wait=3.0):
+    """The bridge's socket opened to the user os-caddy is about to run Caddy as, before Caddy starts: a
+    running bridge looks at config.xml every few seconds, and a Caddy started as www in between would
+    find the socket root's alone. Where the socket is not yet as that user needs it, the bridge is asked
+    to read config.xml again (SIGHUP, as rc.d/clientless reload asks it) and waited for, a few seconds at
+    most. None where there is no bridge, 'open' where it already was, 'followed', or 'late'."""
+    want = SOCKET_ACCESS.get(user, SOCKET_ACCESS['root'])
+    now = access()
+    if now is None:
+        return None
+    if now == want:
+        return 'open'
+    running = pid()
+    if running is None:
+        return None
+    try:
+        signal_to(running, getattr(signal, 'SIGHUP', 1))
+    except OSError:
+        return None
+    for _ in range(int(round(wait * 10))):
+        sleep(0.1)
+        if access() == want:
+            return 'followed'
+    return 'late'
+
+
+def sync(follows=follow, **given):
     """apply() as os-caddy's own start and reload run it (its caddy_sync): what the site copies from
     System: Trust and os-caddy written again from config.xml, and no reload asked - os-caddy is in one,
-    and starts or reloads Caddy itself once its setup is done."""
+    and starts or reloads Caddy itself once its setup is done; and the bridge's socket opened to the user
+    Caddy is about to run as."""
     out = apply(**given)
-    out.update(reload=False, by='os-caddy')
+    conf = given.get('conf')
+    user = (conf if conf is not None else settings.read())['caddy'].get('user') or 'root'
+    out.update(reload=False, by='os-caddy', bridge=follows(user))
     return out
 
 

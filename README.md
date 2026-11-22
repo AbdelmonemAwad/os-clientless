@@ -63,7 +63,9 @@ by default:
   `clientless`, started at boot while on. It answers on a Unix socket in `/var/run/os-clientless`, which
   only the user os-caddy runs Caddy as can reach: root alone (0600) with Caddy as root, os-caddy's
   default, and the group www too (0660) with os-caddy's System User www - every program running as www,
-  Caddy among them - followed within seconds when that setting changes. os-caddy's own help has Caddy
+  Caddy among them - followed when that setting changes, and before Caddy starts again: os-caddy's start
+  runs this plugin's `caddysite.py sync`, which asks the bridge to read config.xml at once and waits for
+  its socket, three seconds at most. os-caddy's own help has Caddy
   turned off and on again, each with Apply, for such a change: a Caddy left running as www after the
   setting went back to root is refused by the socket until it starts again. No port on the firewall is
   taken. For each
@@ -241,13 +243,14 @@ node 24 and 26:
   never read from the request, an `X-Forwarded-For` of the request's own never taken for the address,
   two `Authorization` headers refused, the socket and its directory opened to the user os-caddy runs
   Caddy as and following a change of it; the credentials on the check's standard input;
-- **the site** - `tools/test-site.py`, 55 checks: the site in full for each kind of certificate,
+- **the site** - `tools/test-site.py`, 64 checks: the site in full for each kind of certificate,
   nothing written where it cannot be, text that would break out of the site refused, Apply - validated,
   put back when Caddy refuses it, kept when Caddy refuses its own configuration, reloaded only where it
   changed and Caddy runs, the certificate's files and modes; os-caddy's start and reload - a certificate
-  renewed in place and os-caddy's DNS key written again, no reload asked, the files Caddy's user's; the
-  names and addresses taken and refused, one table with the model's; the model's XML and the form in
-  step with the scripts; what the help and this README say of what the code does;
+  renewed in place and os-caddy's DNS key written again, no reload asked, the files Caddy's user's, the
+  bridge's socket opened to Caddy's user before Caddy starts; the names and addresses taken and refused,
+  one table with the model's; the model's XML and the form in step with the scripts; what the help and
+  this README say of what the code does;
 - **the page's status** - `tools/test-status.py`, 29 checks: os-caddy, the site and whether it is still
   what config.xml gives, the address users open, today's counts, the ports the web GUI holds in each
   case, Guacamole asked for real on the loopback;

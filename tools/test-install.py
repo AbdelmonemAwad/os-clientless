@@ -22,8 +22,9 @@ reload only where the site changed, the bridge stopped while off and started aga
 while on, configd told, the page as PHP compiled it thrown away and no other page's, the bridge started and
 stopped by the rc script and a pidfile believed only when its process is the bridge's, the bridge stopped and
 the files gone and then the site taken away - os-caddy reloaded once the hook that would write it again is gone -
-nothing of the plugin left by the removal and by the package's, os-caddy never removed and the removal saying when install.sh installed it -
-that record kept while os-caddy stays, through a removal and an install over it, and gone where os-caddy is - the package
+nothing of the plugin left by the removal and by the package's, os-caddy never removed and each removal saying when install.sh installed it -
+that record kept while os-caddy stays, through a removal and an install over it and through the package's removal, and gone
+where os-caddy is, neither removal then saying os-caddy stays - the package
 refused without os-caddy, nothing done by the old package in an upgrade, and every configd action the scripts
 ask for in the plugin's actions file or os-caddy's.
 
@@ -528,6 +529,21 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
     check('post-deinstall.sh with no site taken away: os-caddy not reloaded', box.called(), ['service configd restart'])
+    # the record of an install from a checkout before the package, which installed os-caddy
+    box.write(box.fake + SHARE + '/caddy-installed', 'installed by install/install.sh\n')
+    for name in ('installed.json', 'update.json', 'update.log', 'releases-from', 'clientless-update.x/tree/README.md'):
+        box.write(box.fake + SHARE + '/' + name, 'x')
+    rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
+    check('post-deinstall.sh where install.sh installed os-caddy and it stays: said in its last line, its record alone kept',
+          (rc, out.strip().splitlines()[-1], box.plugin_files(), box.read(SHARE + '/caddy-installed')),
+          (0, said_caddy, [SHARE, SHARE + '/caddy-installed'], 'installed by install/install.sh\n'))
+    box.write(box.fake + SHARE + '/update.json', '{}')
+    box.caddy(False)
+    rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
+    check('post-deinstall.sh with os-caddy gone since: the record gone with the rest, os-caddy not said to stay',
+          (rc, out.strip().splitlines()[-1], box.plugin_files()),
+          (0, 'Clientless Access removed; its settings stay in config.xml', []))
+    box.caddy(True)
 
     # every configd action the scripts and the page's API ask for is in the plugin's actions file, or os-caddy's
     actions = open(os.path.join(ROOT, 'src/opnsense/service/conf/actions.d/actions_clientless.conf'), encoding='utf-8').read()

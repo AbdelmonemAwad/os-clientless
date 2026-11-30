@@ -378,11 +378,12 @@ From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the chec
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 56
+  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 58
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
-  where its version marker is not and never removed - os-caddy-devel left as it is - the removal saying
-  when install.sh installed it, that record kept while os-caddy stays, through a removal and an install
-  over it, and gone where os-caddy is, the site taken away and os-caddy reloaded at a removal once the
+  where its version marker is not and never removed - os-caddy-devel left as it is - each removal saying
+  when install.sh installed it, that record kept while os-caddy stays, through a removal, the package's
+  removal and an install over it, and gone where os-caddy is, neither removal then saying os-caddy
+  stays, the site taken away and os-caddy reloaded at a removal once the
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
   os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
@@ -419,7 +420,8 @@ finding os-caddy gone takes it away.
 
 **From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package refuses
-to install without os-caddy.
+to install without os-caddy. Its removal, `pkg delete os-clientless`, does what `install/uninstall.sh`
+does, and keeps that record of os-caddy the same way.
 
 ## Updates
 

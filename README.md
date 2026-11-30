@@ -23,8 +23,11 @@ The members of one OPNsense group signed in to Apache Guacamole, on a host of it
 >
 > **Written, not released (2026-11-20).** Its first part is here: the one piece the existing way of
 > doing this lacked - Guacamole on another host behind os-caddy was there; signing in with the
-> firewall's own users was not. Off by default. It has not run on an appliance or with a Guacamole yet:
-> what was run is under [What is tested](#what-is-tested), what was not under [Not yet](#not-yet-and-why).
+> firewall's own users was not. Off by default. ~~It has not run on an appliance or with a Guacamole
+> yet.~~ It has run on two appliances with OPNsense 26.7.9_1 since: on the XGS 136 (2026-11-21) and the
+> second XGS 3300 (2026-11-22) against a stand-in for Guacamole, and on that 3300 against a real
+> Guacamole 1.6.0, an SSH session from it through os-caddy (2026-11-29). What was run is under
+> [What is tested](#what-is-tested), what was not under [Not yet](#not-yet-and-why).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#setting-it-up">Setting it up</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -202,35 +205,141 @@ the servers, the group, and the certificate; the allowed networks where users co
 
 ## Not yet, and why
 
-- **the lab** - phase 0's lab is still to run: os-caddy installed on the second XGS 3300, Guacamole on a
-  host of the lab, an RDP and an SSH session from a browser on the WAN side behind os-caddy with a valid
-  certificate (the plan's acceptance), a wrong password, a user outside the group, a forged
-  `REMOTE_USER` from outside, the guessing limit, and Guacamole in a FreeBSD jail on the appliance for
-  one RDP session's cost on the host's processor, a measurement that brings FreeBSD's packages onto the
-  appliance and has not run. None of it has run: everything below was run away from an appliance;
-- **Caddy's side, measured** - that os-caddy 2.2.3's Caddy takes the site as written - `forward_auth` to
-  a Unix socket, `{client_ip}`, `copy_headers`, the route's order - is read from Caddy's and os-caddy's
-  documentation and source, and not measured yet; nor a WebSocket through `forward_auth`; nor the site
-  written again from os-caddy's own start and reload (its caddy_sync), and Caddy as www reading the
-  files written there;
-- **the time of a refusal, measured** - two seconds for each server tried, whatever was wrong, is what
-  the code and its checks say; on an appliance, not measured yet;
+- **an RDP session** - the real Guacamole's SSH session ran (below); no RDP host of the lab answered on
+  port 3389 from Guacamole's host when it ran, so no RDP session has run through the site yet, and so
+  not the plan's acceptance in full;
+- **the XGS 136 at this tree** - the 136 ran an earlier commit of this branch (2026-11-21). The changes
+  after it - the page's tidy, the five fixes the second XGS 3300 found on 2026-11-22 (Caddy as www, an
+  open session at a reload, https to Guacamole, the removal with the plugin on, the package's removal)
+  and the removal's record of os-caddy (2026-11-30) - ran on the 3300 only. The 136 did not answer on
+  its management link when its run at this tree was due (2026-11-30), and that run waits on it;
+- **the web GUI on chosen interfaces, and the cost, on the XGS 136** - both measured on the second XGS
+  3300 only (below);
+- **Guacamole in a FreeBSD jail on the appliance** - phase 0's measurement of one RDP session's cost on
+  the host's processor. It brings FreeBSD's packages (Java, Tomcat, guacamole-server, FreeRDP) onto the
+  appliance, whose FreeBSD repositories are not enabled, and waits on a decision to do so;
 - **ACME, either kind** - no lab name is public, so neither Caddy's own challenges nor os-caddy's DNS
-  provider has got a certificate for this site yet: the lab serves the name with a lab authority's;
-- **OPNsense's Login Protection** - it cannot block the gate: its rules cover SSH's port and the web
-  GUI's, never os-caddy's (`filter.lib.inc`), so the bridge's own limit is the gate's only one. Whether
-  it reads the plugin's lines in the audit log - written in the web GUI's own form - and so locks a
-  mistyping user's address out of the GUI and SSH is not measured yet;
-- **the web GUI on chosen interfaces** - the port lines take a web GUI on Caddy's port as holding it;
-  one bound to chosen interfaces (System: Settings: Administration, Listen Interfaces) holds only their
-  addresses, and whether Caddy starts beside it then is not measured yet;
-- **the cost** - of a check on an appliance, and of the bridge under many requests: not measured yet;
-- **the page in a browser** - not opened yet, in either theme or language.
+  provider has got a certificate for this site yet: it needs a public DNS name and a WAN port forward
+  or a DNS provider's key. The lab served the name with a lab authority's certificate;
+- **a plain OPNsense** - the installation and removal on an OPNsense without os-xgs-npu: the lab's
+  virtual machine for it was not running;
+- **the page in a browser** - not opened yet, in either theme or language: its data was read through
+  the scripts the page's API calls (below).
 
 ## What is tested
 
-On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
-node 24 and 26:
+### On appliances
+
+On two appliances with OPNsense 26.7.9_1, the plugin installed as an owner installs it - this tree
+copied onto the box, then `install/install.sh` on a box without os-caddy - with os-caddy on ports 8088
+and 8443, a lab authority's certificate for the name from System: Trust, a Local + Timebased One Time
+Password server and a group of two lab users, one in it and one not. Settings were saved through the
+model and Apply run as the page runs it; the page's data was read through configd's `clientless status`,
+the scripts its API calls. Each run ended with the box put back as it was kept: config.xml and its
+backups as before, the lab's users, authority, files and stand-ins gone.
+
+**XGS 136, 2026-11-21 23:13-23:26 UTC**, at an earlier commit of this branch (d716098), Guacamole a
+stand-in on the box's loopback that reports what reaches it:
+
+- **installation** - 9 s, os-caddy 2.2.3 and caddy-custom 2.11.9 installed by `install.sh`, 25 of 25
+  files laid down as in the tree, the page under XGS at order 72, off; the page's data while off, the
+  web GUI's 80 and 443 said to be held;
+- **settings** - six wrong ones each refused with its message, nothing saved;
+- **on** - the site written in its documented order and os-caddy reloaded, the certificate's files 0600
+  and 0644, the socket 0600 in a 0700 directory, no new TCP port;
+- **sign-ins** - no credentials 401 with the Basic challenge; a member's code and password 200 in
+  0.44 s, Guacamole's place given `REMOTE_USER` and no `Authorization`; remembered, 0.01 s; the bare
+  name 302 to `/guacamole/`; a forged `REMOTE_USER` replaced, and without credentials 401, never passed
+  on; a client's `X-Forwarded-For` not taken for the address; a WebSocket through `forward_auth`, 101;
+- **refusals** - a wrong password, a user outside the group, a password alone, a code five minutes old:
+  2.06-2.07 s each; the same wrong credentials again within a minute 0.01 s, not counted;
+- **guessing** - from the PC on the WAN side: five failures, then 429 with Retry-After 900, for a new
+  user name and a forged `REMOTE_USER` too, and the audit log's line; from a refused address, new right
+  credentials 429 and a sign-in remembered before it 200;
+- **Login Protection** - running, and its table stayed empty: its rule, `.*Authentication error for .*`,
+  is case-sensitive and the audit lines say "authentication error for", so it does not read them; its
+  rules cover SSH's port and the web GUI's, never os-caddy's (`filter.lib.inc`), and the bridge's
+  limit is the gate's only one;
+- **the rest** - a password alone 200 with the one-time password off; a request from outside the
+  allowed networks dropped; sign-ins remembered forgotten when the servers or the one-time password
+  change; Caddy as www (os-caddy's System User), the socket 0660 root:www and a sign-in 200, and back to
+  root, 0600; the site written again by os-caddy's own reload (caddy_sync); Guacamole's address with
+  nobody there, `ECONNREFUSED` on the page; turned off, the site taken away and the bridge stopped;
+- **removal**, with the plugin off - 1 s, 0 of 25 files, configd without the plugin's actions, the
+  settings kept; os-caddy then removed in System: Firmware: Plugins, caddy-custom with it.
+
+**Second XGS 3300, 2026-11-22 17:45-18:19 UTC**, from the page's tidy (0d2faa0) on, the same stand-in,
+over https too:
+
+- **phase 0's reading** - no package of Guacamole, Tomcat, FreeRDP or OpenJDK in the enabled
+  repositories; os-caddy 2.2.3, os-caddy-devel 2.2.3 and caddy-custom 2.11.9 in OPNsense's;
+- **as on the 136** - the installation (8 s), seven wrong settings, the sign-ins (a new one 200 in
+  0.31-0.33 s), the refusals (2.06-2.07 s), the guessing from the PC, a refused address, the one-time
+  password off, the allowed networks and the forgetting, a disabled user forgotten too (401);
+- **five faults, fixed on this branch and each run again after its fix** - Caddy as www got 502 for the
+  first requests after os-caddy was turned off and on, the socket still root's: after 663b944, three
+  rounds with a request at once each time and never a 502; every os-caddy reload ended an open
+  WebSocket (close 1001): after 56781d9 a session went on across an Apply that changed the site,
+  os-caddy's own reload and the plugin turned off; with Guacamole over https, Caddy gave 502 after the
+  trust store was written until it started again: the help says so since 9ba9dd0, and a restart gave
+  200 and a WebSocket 101; the removal with the plugin on left the name served: after 9e6cefe, 0 of 25
+  files, no site files, the name refused, the settings and os-caddy kept; the package's removal printed
+  12 `pkg: unlinkat` lines: after 50b67be, `tools/make-package.sh` on the box, `pkg add`, a sign-in
+  200, `pkg delete`, no such line and nothing left;
+- **the web GUI on chosen interfaces** - on every interface, Caddy's reload asked for 80 and 443 was
+  refused (address already in use) and Caddy kept serving its own ports; with Listen Interfaces the
+  management interface only, Caddy started on 443 and 80 beside it, each answering on its address. The
+  page's port lines still say there is a conflict then: they take a web GUI on Caddy's port as holding
+  it;
+- **the cost** - on the box, in sequence: a new check 0.31-0.33 s; 300 remembered requests on one
+  connection 0.42 s, 1.4 ms each and 2.4 ms the worst, 0.47 ms of the bridge's processor time each; the
+  bridge 35.5 MiB resident, the load average unchanged;
+- **the page's data** - the counts, the last 20 events with their reasons and the addresses refused,
+  as what was done.
+
+**Second XGS 3300, 2026-11-29 20:24-20:39 UTC**, at b85c436 (the tree of 50b67be), os-caddy 2.2.4 and
+caddy-custom 2.11.9.1, and **a real Guacamole 1.6.0** - its Docker images, PostgreSQL, header
+authentication on - on a lab host that takes connections from the 3300's address only:
+
+- **installation again** - the earlier one removed, os-caddy removed in System: Firmware: Plugins, then
+  `install.sh`: 9 s, os-caddy installed, 25 of 25 files; run again, 2 s, os-caddy not installed again;
+- **https to Guacamole, as the help says** - the trust store not written: the page's question
+  `CERTIFICATE_VERIFY_FAILED`, a sign-in 502; written: the page's question 200 and Caddy still 502,
+  before and after os-caddy's reload; os-caddy off with Apply, then on with Apply: three sign-ins 200 in
+  0.01-0.02 s and a WebSocket 101;
+- **the real Guacamole** - the page's question 200; through os-caddy, `/guacamole/` Guacamole's page 200;
+  its `/api/tokens` with no Guacamole credentials 200 in 0.02 s as the member, by its header
+  authentication; with a forged `REMOTE_USER` of `guacadmin`, answered as the member; no credentials
+  401 from the bridge, Guacamole not asked; the member saw the one connection given to her, and no
+  system permission;
+- **an SSH session** - to the lab host, through Guacamole's WebSocket tunnel through os-caddy: 101 in
+  0.02 s, the first drawing at 0.45 s, about 160 instructions in 12 s and no error; the keys typed made
+  a file on that host, owned by the account Guacamole signed in with; Guacamole logged the member
+  authenticated by header, connected and disconnected, 11.9 s, and its history names the 3300's address
+  as the remote host; Guacamole's sign-out 204, its old token 403 after;
+- **refusals in front of it** - a wrong password, a user outside the group, a password alone: 401 in
+  2.06-2.07 s each, and not a line in Guacamole's log;
+- **from the PC on the WAN side** - the name's certificate verified against the lab authority; 401 with
+  the Basic challenge for `/guacamole/`, `/api/tokens` and a WebSocket upgrade;
+- **removal with the plugin on**, in front of the real Guacamole - 2 s, 0 of 25 files, the name gone from
+  Caddy's running configuration and refused, the settings and os-caddy kept, the web GUI 200.
+
+**Second XGS 3300, 2026-11-30 03:38-03:44 UTC**, at this branch's tip (de78ec0), the removal's record
+that `install.sh` installed os-caddy:
+
+- **installation** on a box without os-caddy - 11 s, os-caddy installed and the record written; again,
+  pkg not asked and the record as it was;
+- **removal with os-caddy staying**, the plugin on - 2 s, the record the one file left, the last line
+  saying `install/install.sh` installed os-caddy; an install over that os-caddy, pkg not asked and the
+  record kept; the next removal, the plugin off, the same line;
+- **os-caddy removed** in System: Firmware: Plugins - an install took the stale record away and wrote it
+  again once it had installed os-caddy; a removal with os-caddy gone ended without naming it, the
+  directory gone with the record.
+
+### Away from an appliance
+
+From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the checks, run under Python
+3.14, PHP 8.5 and node 24 and 26:
 
 - **the bridge** - `tools/test-bridge.py`, 112 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
@@ -269,15 +378,16 @@ node 24 and 26:
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 56
+  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 56
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - the removal saying
   when install.sh installed it, that record kept while os-caddy stays, through a removal and an install
   over it, and gone where os-caddy is, the site taken away and os-caddy reloaded at a removal once the
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
   os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
-  23 have their Arabic in opnsense-arabic already, the other 94 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
+  26 have their Arabic in opnsense-arabic already, the other 94 are in its change for this phase, and
+  with it all 120 pass;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).

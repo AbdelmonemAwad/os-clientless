@@ -102,7 +102,9 @@ by default:
   minutes without a request and 12 hours at most by default. It forgets it when its user changes in
   config.xml - disabled, expired, out of the group, a new password or code - and forgets every one when
   the servers, the group or the one-time password of Settings change, or a chosen server's own settings,
-  and when the bridge stops. Apply keeps them otherwise. Forgetting stops the next request: a session
+  and when the bridge stops; Apply keeps them otherwise. Each request asks config.xml whether it
+  changed - its time, size and inode - so a change holds from the first request after config.xml is
+  written, with Apply or without. Forgetting stops the next request: a session
   already open in Guacamole - one WebSocket, asked for once - goes on until it ends, and Guacamole's own
   Active Sessions ends one at once;
 - **a sign-in that ended** - the browser keeps sending the same credentials by itself, its one-time
@@ -341,11 +343,12 @@ that `install.sh` installed os-caddy:
 From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the checks, run under Python
 3.14, PHP 8.5 and node 24 and 26:
 
-- **the bridge** - `tools/test-bridge.py`, 112 checks: Basic credentials read, and every kind that
+- **the bridge** - `tools/test-bridge.py`, 116 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
   name, password and address - "Basic" however it is written - until unused for the idle minutes or
   older than the lifetime; forgotten when its user changes in config.xml - a new password, disabled, out
-  of the group, its expiry date passed - and all of them when who may sign in changes; a user OPNsense
+  of the group, its expiry date passed - and all of them when who may sign in changes, at the first
+  request after config.xml is written, config.xml read again only once it changed; a user OPNsense
   makes or changes during the check remembered against what config.xml says after it; a sign-in that
   ended, its credentials sent again by the browser, never counted for a week, a password alone signing
   in again; refused credentials answered again for a minute without a check; an address refused after

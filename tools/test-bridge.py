@@ -10,7 +10,9 @@ UTF-8, no colon, a user name OPNsense would not have, a line break in it, a pass
 with a NUL; an address as a source, an IPv6 one by its /64; a sign-in checked once and remembered, by
 its credentials and its address, until it is unused for the idle minutes or older than the lifetime;
 forgotten when its user changes in config.xml - a new password, disabled, out of the group, its expiry
-date passed - and all of them when who may sign in changes; refused credentials answered again for a
+date passed - and all of them when who may sign in changes, from the first request after config.xml is
+written, with no time passed; config.xml asked by a stat at each request and read only once it changed,
+one that cannot be read tried again every CONFIG_EVERY seconds at most; refused credentials answered again for a
 minute without a check or a count; an address refused after so many failures in the window - a 429
 with its Retry-After, said in the audit log - and counted from nothing once its time is up, a sign-in
 clearing its own user's failures and nobody else's; "Basic" however it is written the same credentials,
@@ -273,21 +275,30 @@ with tempfile.TemporaryDirectory() as tmp:
     clock.go(3)
     g.handle(basic('alice', '111111pw'), '198.51.100.7')
     check('another user changed: alice still remembered', len(ch.calls), 2)
+    reads = []
+    real_reader = g.reader
+    g.reader = lambda where: (reads.append(where), real_reader(where))[1]
+    for _ in range(50):
+        g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('config.xml unchanged: 50 remembered requests, not read again - asked by a stat alone', (len(ch.calls), reads),
+          (2, []))
     rewrite(path, lambda t: t.replace('fixture.alice.fixture.alice', 'fixture.alice.changed.alice'))
     g.handle(basic('alice', '111111pw'), '198.51.100.7')
-    check('within CONFIG_EVERY seconds config.xml is not looked at again', len(ch.calls), 2)
-    clock.go(3)
-    g.handle(basic('alice', '111111pw'), '198.51.100.7')
     g.handle(basic('root', '222222pw'), '198.51.100.9')
-    check('alice\'s password changed: her sign-in forgotten and checked again; root\'s kept', len(ch.calls), 3)
+    check('alice\'s password changed: at the first request after config.xml was written, no time passed, her sign-in '
+          'forgotten and checked again; config.xml read once; root\'s kept', (len(ch.calls), len(reads)), (3, 1))
     rewrite(path, lambda t: t.replace('<member>2000,2003</member>', '<member>2003</member>'))
     clock.go(3)
     g.handle(basic('alice', '111111pw'), '198.51.100.7')
     check('alice out of the group: forgotten, checked again', len(ch.calls), 4)
+    ch.answers['111111pw'] = {'ok': False, 'reason': 'disabled'}
+    a = g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('alice remembered, her check now one that would refuse her', (a.status, len(ch.calls)), (200, 4))
     rewrite(path, lambda t: t.replace('<uid>2000</uid>\n      <password>', '<uid>2000</uid>\n      <disabled>1</disabled>\n      <password>'))
-    clock.go(3)
-    g.handle(basic('alice', '111111pw'), '198.51.100.7')
-    check('alice disabled: forgotten, checked again', len(ch.calls), 5)
+    a = g.handle(basic('alice', '111111pw'), '198.51.100.7')
+    check('alice disabled, her next request at once - no time passed, no SIGHUP: forgotten, checked again, the prompt',
+          (a.status, len(ch.calls), g.status()['users']), (401, 5, ['root']))
+    ch.answers['111111pw'] = {'ok': True, 'user': 'alice'}
     rewrite(path, lambda t: t.replace('<servers>Local TOTP,Directory TOTP</servers>', '<servers>Local TOTP</servers>'))
     clock.go(3)
     g.handle(basic('root', '222222pw'), '198.51.100.9')
@@ -299,8 +310,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a chosen server\'s own settings changed: forgotten', len(ch.calls), 7)
     os.remove(path)
     clock.go(3)
+    del reads[:]
     a = g.handle(basic('root', '222222pw'), '198.51.100.9')
-    check('config.xml gone for a moment: the last reading stands', (a.status, len(ch.calls)), (200, 7))
+    check('config.xml gone for a moment: the last reading stands', (a.status, len(ch.calls), len(reads)), (200, 7, 1))
+    for _ in range(20):
+        g.handle(basic('root', '222222pw'), '198.51.100.9')
+    clock.go(bridge.CONFIG_EVERY - 0.5)
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('config.xml still gone: not tried again within CONFIG_EVERY seconds, however many requests', len(reads), 1)
+    clock.go(0.5)
+    a = g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('CONFIG_EVERY seconds after: tried again, the last reading standing still', (a.status, len(reads)), (200, 2))
+    fixture(tmp)
+    g.handle(basic('root', '222222pw'), '198.51.100.9')
+    check('config.xml there again: read at the next request', len(reads), 3)
 
 with tempfile.TemporaryDirectory() as tmp:
     path = fixture(tmp)
@@ -644,7 +667,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stop, again = [], []
     loaded = []
     real_load = g.load
-    g.load = lambda: (loaded.append(1), real_load())[1]
+    g.load = lambda changed=False: (loaded.append(changed), real_load(changed))[1]
     serving = threading.Thread(target=bridge.serve, args=(g, sock, stop, again), kwargs={'sleep': lambda s: time.sleep(0.05)})
     serving.start()
     for _ in range(100):
@@ -681,7 +704,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('two requests on one connection, as Caddy keeps it', statuses, [200, 200])
     again.append(1)
     time.sleep(0.5)
-    check('a SIGHUP\'s mark: config.xml read again', len(loaded) >= 1, True)
+    check('a SIGHUP\'s mark: config.xml read again, though it did not change', False in loaded, True)
     del owned[:]
     rewrite(g.config, lambda t: t.replace('<DisableSuperuser>1</DisableSuperuser>', '<DisableSuperuser>0</DisableSuperuser>'))
     clock.go(3)

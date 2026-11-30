@@ -24,7 +24,8 @@ user name and the password, as read out of the header - however the browser writ
 address they came from, never the credentials, for as long as Settings says:
 unused for so many minutes, at most so many hours. It is forgotten when its user changes in config.xml
 - disabled, expired, out of the group, a new password - when who may sign in changes, and when the
-bridge stops.
+bridge stops: each request asks config.xml whether it changed - a stat of it, its time, size and inode -
+and the first after it was written is answered by what it says now.
 
 Each address is allowed so many failed sign-ins in a window of so many minutes, and is then refused for
 as many minutes - an IPv6 address by its /64, which one machine holds all of; a sign-in it already has
@@ -99,7 +100,7 @@ TIMEOUT = 30            # seconds one check may take: an LDAP server that does n
 KEEP = 1000             # sign-ins remembered at most; the longest unused go first
 SOURCES = 10000         # addresses kept with their failures, and credentials kept as refused, at most
 RECENT = 20             # events kept for the page
-CONFIG_EVERY = 2.0      # seconds between two looks at whether config.xml changed
+CONFIG_EVERY = 2.0      # seconds before a config.xml that changed and could not be read is read again
 STATUS_EVERY = 30.0     # seconds between two writes of the status when nothing happened
 STATUS_KEEP = 1.0       # seconds between two writes of the status at least
 BUSY = 'The sign-in could not be checked now: try again.\n'
@@ -246,7 +247,7 @@ class Gate:
         self.recent = collections.deque(maxlen=RECENT)
         self.conf = None
         self.stamp = None
-        self.looked = None
+        self.unread = None                              # (stamp, monotonic time) of a reading that failed
         self.day = None
         self.counts = {'signins': 0, 'refused': 0, 'blocked': 0}
         self.started = clock()
@@ -264,17 +265,23 @@ class Gate:
         except OSError:
             return None
 
-    def load(self):
+    def load(self, changed=False):
         """config.xml read again: every sign-in remembered forgotten when who may sign in changed; else
-        those of a user changed, disabled, expired or gone."""
+        those of a user changed, disabled, expired or gone. changed: asked by a request that found it
+        changed - nothing done when another read it meanwhile, nor when that same config.xml could not be
+        read less than CONFIG_EVERY seconds ago."""
         with self.conf_lock:
             stamp = self._stamp()
+            if changed and (stamp == self.stamp or (self.unread is not None and self.unread[0] == stamp
+                                                    and self.monotonic() - self.unread[1] < CONFIG_EVERY)):
+                return self.conf
             conf = self.reader(self.config)
-            self.looked = self.monotonic()
             with self.lock:
                 if not conf.get('read') and self.conf is not None and self.conf.get('read'):
                     # config.xml being written, or gone: the last reading stands until it reads again
+                    self.unread = (stamp, self.monotonic())
                     return self.conf
+                self.unread = None
                 old = self.conf
                 self.conf = conf
                 self.stamp = stamp
@@ -315,13 +322,11 @@ class Gate:
             and not settings.expired(user.get('expires', ''), self.clock())
 
     def settings(self):
-        """The settings; config.xml looked at again when CONFIG_EVERY seconds have passed, and read again
-        when it changed."""
-        now = self.monotonic()
-        if self.looked is None or now - self.looked >= CONFIG_EVERY:
-            self.looked = now
-            if self._stamp() != self.stamp:
-                return self.load()
+        """The settings; config.xml asked at each request whether it changed - a stat, its time, size and
+        inode - and read again when it did, so a user disabled, out of the group or given a new password
+        is asked again at the first request after config.xml is written, not some time later."""
+        if self._stamp() != self.stamp:
+            return self.load(changed=True)
         return self.conf
 
     # --- the counts ----------------------------------------------------------------------------------
@@ -740,9 +745,9 @@ def take_lock(path, service, stopped, sleep=time.sleep):
 
 def serve(gate, path=settings.SOCKET, stop=None, again=None, sleep=time.sleep):
     """The bridge until a stop: requests answered on the socket, each in a thread of its own; the status
-    kept; config.xml read again after a SIGHUP, and looked at every CONFIG_EVERY seconds as a request
-    would, so the socket follows the user os-caddy runs Caddy as with no request at all. The loop sleeps
-    half a second at a time."""
+    kept; config.xml read again after a SIGHUP, and asked whether it changed at each turn as a request
+    asks it, so the socket follows the user os-caddy runs Caddy as with no request at all. The loop sleeps
+    half a second at a time: a request does not wait for it, as it asks config.xml itself."""
     stop = stop if stop is not None else []
     again = again if again is not None else []
     server = Server(path, gate, caddy_user(gate.conf))

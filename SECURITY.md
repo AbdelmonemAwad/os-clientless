@@ -21,5 +21,5 @@ with no backports.
 
 ## Worth knowing before you report
 
-- A class that lets one host starve the others, or that the page shows other than it is applied, is a problem - report it here.
+- Anyone signed in to Guacamole through this plugin who is not a member of the group set, a sign-in without the one-time password it requires, a `REMOTE_USER` from outside reaching Guacamole, the credentials passed on to Guacamole or kept anywhere, or the page showing other than what was applied, is a problem - report it here.
 - **Never send a configuration backup.** It holds keys and passwords.

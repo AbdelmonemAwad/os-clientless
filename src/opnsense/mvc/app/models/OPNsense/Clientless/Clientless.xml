@@ -1,0 +1,103 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<model>
+    <mount>//OPNsense/Clientless</mount>
+    <version>1.0.0</version>
+    <description>Clientless Access</description>
+    <items>
+        <!--
+            scripts/clientless/settings.py reads these straight out of config.xml by element name, so the
+            names are not free; the defaults and bounds are the same there.
+        -->
+        <general>
+            <!-- Off by default: no site is written for os-caddy and no bridge runs until it is on. -->
+            <enabled type="BooleanField">
+                <Required>Y</Required>
+                <Default>0</Default>
+            </enabled>
+            <!-- The name users open, which os-caddy serves; an IP address only with a certificate from
+                 System: Trust (Clientless.php). -->
+            <domain type="HostnameField">
+                <Required>N</Required>
+                <IpAllowed>Y</IpAllowed>
+                <ValidationMessage>A name, such as remote.example.com, or an IP address.</ValidationMessage>
+            </domain>
+            <!-- Guacamole's address on its own host (settled point 2: Guacamole on another host); read
+                 by OPNsense\Clientless\Address, as settings.py reads it. -->
+            <guacamole type="TextField">
+                <Required>N</Required>
+            </guacamole>
+            <!-- OPNsense's authentication servers a sign-in may use, in their order (settled point 3:
+                 the bridge to OPNsense's servers) -->
+            <servers type="AuthenticationServerField">
+                <Required>N</Required>
+                <Multiple>Y</Multiple>
+            </servers>
+            <!-- Settled point 8: a server that asks for a one-time password, required by default -->
+            <otp type="BooleanField">
+                <Required>Y</Required>
+                <Default>1</Default>
+            </otp>
+            <!-- Settled point 7: members of one OPNsense group, and nobody else -->
+            <group type="AuthGroupField">
+                <Required>N</Required>
+            </group>
+            <!-- Settled point 8: where known networks exist, requests from elsewhere dropped, as an
+                 os-caddy access list drops them -->
+            <networks type="NetworkField">
+                <Required>N</Required>
+                <AsList>Y</AsList>
+                <WildcardEnabled>N</WildcardEnabled>
+                <ValidationMessage>Networks or addresses, such as 198.51.100.0/24 or 2001:db8::/48.</ValidationMessage>
+            </networks>
+            <!-- Settled point 6: ACME, by Caddy's own challenges or by os-caddy's DNS provider, or a
+                 certificate from System: Trust -->
+            <tls type="OptionField">
+                <Required>Y</Required>
+                <Default>acme</Default>
+                <OptionValues>
+                    <acme>ACME, as os-caddy gets its certificates</acme>
+                    <dns>ACME with os-caddy's DNS provider</dns>
+                    <certificate>A certificate from System: Trust</certificate>
+                </OptionValues>
+            </tls>
+            <certificate type="CertificateField">
+                <Required>N</Required>
+                <BlankDesc>None</BlankDesc>
+            </certificate>
+            <!-- Settled point 8: the bridge's own limit, per address -->
+            <failures type="IntegerField">
+                <Required>Y</Required>
+                <Default>5</Default>
+                <MinimumValue>3</MinimumValue>
+                <MaximumValue>20</MaximumValue>
+                <ValidationMessage>A number from 3 to 20.</ValidationMessage>
+            </failures>
+            <lockout type="IntegerField">
+                <Required>Y</Required>
+                <Default>15</Default>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>1440</MaximumValue>
+                <ValidationMessage>Minutes, from 1 to 1440.</ValidationMessage>
+            </lockout>
+            <!-- How long a sign-in is remembered: a browser sends its credentials with every request, and
+                 a one-time password in them is good for less than a minute -->
+            <idle type="IntegerField">
+                <Required>Y</Required>
+                <Default>60</Default>
+                <MinimumValue>5</MinimumValue>
+                <MaximumValue>1440</MaximumValue>
+                <ValidationMessage>Minutes, from 5 to 1440.</ValidationMessage>
+            </idle>
+            <lifetime type="IntegerField">
+                <Required>Y</Required>
+                <Default>12</Default>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>24</MaximumValue>
+                <ValidationMessage>Hours, from 1 to 24.</ValidationMessage>
+            </lifetime>
+        </general>
+    </items>
+</model>

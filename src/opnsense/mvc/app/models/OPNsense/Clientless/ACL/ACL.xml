@@ -1,0 +1,14 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<acl>
+    <page-vpn-clientless>
+        <name>VPN: Clientless Access</name>
+        <description>Allow access to Clientless Access: who may sign in to Guacamole through this firewall, the site os-caddy serves for it, and the sign-ins</description>
+        <patterns>
+            <pattern>ui/clientless/*</pattern>
+            <pattern>api/clientless/*</pattern>
+        </patterns>
+    </page-vpn-clientless>
+</acl>

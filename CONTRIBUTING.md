@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, planned: remote access from a browser through Apache Guacamole - its scope settled first against running Guacamole on another host behind os-caddy.
+A plugin, written, not released: the members of one OPNsense group signed in to Apache Guacamole, on a host of its own, by the firewall's own authentication servers, behind os-caddy - a one-time password required by default. Its first part is the sign-in bridge, the site os-caddy serves and the page; Guacamole itself, and its connections, stay on their own host.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 

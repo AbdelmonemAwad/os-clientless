@@ -1,0 +1,19 @@
+Clientless Access lets the members of one OPNsense group reach an Apache
+Guacamole server on another host from a browser, with nothing to
+install: os-caddy serves a name of the owner's, and before each request
+goes on to Guacamole a small bridge on the firewall checks the user
+against the firewall's own authentication servers - a one-time password
+required by default - and hands Guacamole the user's name for its header
+authentication, never the password. An address that keeps failing is
+refused for a while. The page shows whether Caddy and Guacamole are
+reached, today's sign-ins and refusals, and whether the web GUI holds a
+port Caddy needs, which it never moves. Off by default; nothing is
+reached from outside until a rule of the owner's own lets it in. It
+needs os-caddy.
+
+Plugin Changelog
+================
+
+1.0.0
+
+* Initial release

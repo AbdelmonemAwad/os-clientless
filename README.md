@@ -236,8 +236,9 @@ model and Apply run as the page runs it; the page's data was read through config
 the scripts its API calls. Each run ended with the box put back as it was kept: config.xml and its
 backups as before, the lab's users, authority, files and stand-ins gone.
 
-**XGS 136, 2026-11-21 23:13-23:26 UTC**, at an earlier commit of this branch (d716098), Guacamole a
-stand-in on the box's loopback that reports what reaches it:
+**XGS 136, 2026-11-21 23:13-23:26 UTC**, at an earlier commit of this branch, before the page's tidy
+and the fixes of 2026-11-22 below, Guacamole a stand-in on the box's loopback that reports what
+reaches it:
 
 - **installation** - 9 s, os-caddy 2.2.3 and caddy-custom 2.11.9 installed by `install.sh`, 25 of 25
   files laid down as in the tree, the page under XGS at order 72, off; the page's data while off, the
@@ -266,8 +267,8 @@ stand-in on the box's loopback that reports what reaches it:
 - **removal**, with the plugin off - 1 s, 0 of 25 files, configd without the plugin's actions, the
   settings kept; os-caddy then removed in System: Firmware: Plugins, caddy-custom with it.
 
-**Second XGS 3300, 2026-11-22 17:45-18:19 UTC**, from the page's tidy (0d2faa0) on, the same stand-in,
-over https too:
+**Second XGS 3300, 2026-11-22 17:45-18:19 UTC**, with the page tidied since the run above - its
+explanations behind full help - and each fix below as it came, the same stand-in, over https too:
 
 - **phase 0's reading** - no package of Guacamole, Tomcat, FreeRDP or OpenJDK in the enabled
   repositories; os-caddy 2.2.3, os-caddy-devel 2.2.3 and caddy-custom 2.11.9 in OPNsense's;
@@ -275,15 +276,17 @@ over https too:
   0.31-0.33 s), the refusals (2.06-2.07 s), the guessing from the PC, a refused address, the one-time
   password off, the allowed networks and the forgetting, a disabled user forgotten too (401);
 - **five faults, fixed on this branch and each run again after its fix** - Caddy as www got 502 for the
-  first requests after os-caddy was turned off and on, the socket still root's: after 663b944, three
-  rounds with a request at once each time and never a 502; every os-caddy reload ended an open
-  WebSocket (close 1001): after 56781d9 a session went on across an Apply that changed the site,
-  os-caddy's own reload and the plugin turned off; with Guacamole over https, Caddy gave 502 after the
-  trust store was written until it started again: the help says so since 9ba9dd0, and a restart gave
-  200 and a WebSocket 101; the removal with the plugin on left the name served: after 9e6cefe, 0 of 25
-  files, no site files, the name refused, the settings and os-caddy kept; the package's removal printed
-  12 `pkg: unlinkat` lines: after 50b67be, `tools/make-package.sh` on the box, `pkg add`, a sign-in
-  200, `pkg delete`, no such line and nothing left;
+  first requests after os-caddy was turned off and on, the socket still root's: with the socket opened
+  to Caddy's user before Caddy runs, three rounds with a request at once each time and never a 502;
+  every os-caddy reload ended an open WebSocket (close 1001): with the site keeping an open session
+  across Caddy's reload, a session went on across an Apply that changed the site, os-caddy's own reload
+  and the plugin turned off; with Guacamole over https, Caddy gave 502 after the trust store was written
+  until it started again: the help says so now, and a restart gave 200 and a WebSocket 101; the removal
+  with the plugin on left the name served: with os-caddy reloaded once the removal's hook is gone, 0 of
+  25 files, no site files, the name refused, the settings and os-caddy kept; the package's removal
+  printed 12 `pkg: unlinkat` lines: with the package's directories left to pkg,
+  `tools/make-package.sh` on the box, `pkg add`, a sign-in 200, `pkg delete`, no such line and nothing
+  left;
 - **the web GUI on chosen interfaces** - on every interface, Caddy's reload asked for 80 and 443 was
   refused (address already in use) and Caddy kept serving its own ports; with Listen Interfaces the
   management interface only, Caddy started on 443 and 80 beside it, each answering on its address. The
@@ -295,7 +298,7 @@ over https too:
 - **the page's data** - the counts, the last 20 events with their reasons and the addresses refused,
   as what was done.
 
-**Second XGS 3300, 2026-11-29 20:24-20:39 UTC**, at b85c436 (the tree of 50b67be), os-caddy 2.2.4 and
+**Second XGS 3300, 2026-11-29 20:24-20:39 UTC**, at the last of those five fixes, os-caddy 2.2.4 and
 caddy-custom 2.11.9.1, and **a real Guacamole 1.6.0** - its Docker images, PostgreSQL, header
 authentication on - on a lab host that takes connections from the 3300's address only:
 
@@ -322,8 +325,8 @@ authentication on - on a lab host that takes connections from the 3300's address
 - **removal with the plugin on**, in front of the real Guacamole - 2 s, 0 of 25 files, the name gone from
   Caddy's running configuration and refused, the settings and os-caddy kept, the web GUI 200.
 
-**Second XGS 3300, 2026-11-30 03:38-03:44 UTC**, at de78ec0, the removal's record
-that `install.sh` installed os-caddy:
+**Second XGS 3300, 2026-11-30 03:38-03:44 UTC**, with the next fix - the record that `install.sh`
+installed os-caddy, kept by a removal while os-caddy stays:
 
 - **installation** on a box without os-caddy - 11 s, os-caddy installed and the record written; again,
   pkg not asked and the record as it was;
@@ -334,8 +337,8 @@ that `install.sh` installed os-caddy:
   again once it had installed os-caddy; a removal with os-caddy gone ended without naming it, the
   directory gone with the record.
 
-**XGS 136, 2026-11-30 15:14-15:28 UTC**, at 9b32ac8 (the tree of de78ec0 and its README), the stand-in
-again, os-caddy 2.2.4 and caddy-custom 2.11.9.1:
+**XGS 136, 2026-11-30 15:14-15:28 UTC**, with the code of the run above, the stand-in again, os-caddy
+2.2.4 and caddy-custom 2.11.9.1:
 
 - **phase 0's reading** - only OPNsense's repository enabled; no package of Guacamole, Tomcat, FreeRDP or
   OpenJDK; os-caddy 2.2.4 and caddy-custom 2.11.9.1 in it;
@@ -363,13 +366,15 @@ again, os-caddy 2.2.4 and caddy-custom 2.11.9.1:
 - **the record of os-caddy** - removed with os-caddy staying, the plugin on and off, and an install over
   it: the record the one file left, its inode the same, the last line saying `install.sh` installed
   os-caddy; an install with pkg's database untouched;
-- **two faults, fixed on this branch** - the package's removal took the record away with the directory
-  and always said os-caddy stays (fixed in f443d2a); a sign-in remembered for a user disabled in
-  config.xml was still let through until the bridge next read config.xml - 200 at 1.01 s after the save,
-  a new check from about 1.3 s, and up to 0.5 s after the page's Apply (fixed in e8a1ecc).
+- **two faults, fixed on this branch since** - the package's removal took the record away with the
+  directory and always said os-caddy stays; a sign-in remembered for a user disabled in config.xml was
+  still let through until the bridge next read config.xml - 200 at 1.01 s after the save, a new check
+  from about 1.3 s, and up to 0.5 s after the page's Apply.
 
-**Both appliances, 2026-11-30, at e8a1ecc** - the second XGS 3300 15:47-15:53 UTC, the XGS 136
-16:43-16:48 UTC, each from its earlier install removed with its own `uninstall.sh`:
+**Both appliances, 2026-11-30, with those two fixes** (the code this branch has, apart from the
+self-update's answer with no release, which ran away from an appliance, below) - the second XGS 3300
+15:47-15:53 UTC, the XGS 136 16:43-16:48 UTC, each from its earlier install removed with its own
+`uninstall.sh`:
 
 - **the package's removal** - `tools/make-package.sh` on the box (174 KiB), `pkg add` over the record
   `install.sh` wrote, a sign-in 200 in 0.31-0.33 s; `pkg delete`: the record the one file left, the same

@@ -26,7 +26,8 @@ The members of one OPNsense group signed in to Apache Guacamole, on a host of it
 > firewall's own users was not. Off by default. ~~It has not run on an appliance or with a Guacamole
 > yet.~~ It has run on two appliances with OPNsense 26.7.9_1 since: on the XGS 136 (2026-11-21) and the
 > second XGS 3300 (2026-11-22) against a stand-in for Guacamole, and on that 3300 against a real
-> Guacamole 1.6.0, an SSH session from it through os-caddy (2026-11-29). What was run is under
+> Guacamole 1.6.0, an SSH session from it through os-caddy (2026-11-29); on both again on 2026-11-30, the
+136 through that day's tree against the stand-in and both with the two fixes it gave. What was run is under
 > [What is tested](#what-is-tested), what was not under [Not yet](#not-yet-and-why).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#setting-it-up">Setting it up</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
@@ -210,13 +211,8 @@ the servers, the group, and the certificate; the allowed networks where users co
 - **an RDP session** - the real Guacamole's SSH session ran (below); no RDP host of the lab answered on
   port 3389 from Guacamole's host when it ran, so no RDP session has run through the site yet, and so
   not the plan's acceptance in full;
-- **the XGS 136 at this tree** - the 136 ran an earlier commit of this branch (2026-11-21). The changes
-  after it - the page's tidy, the five fixes the second XGS 3300 found on 2026-11-22 (Caddy as www, an
-  open session at a reload, https to Guacamole, the removal with the plugin on, the package's removal)
-  and the removal's record of os-caddy (2026-11-30) - ran on the 3300 only. The 136 did not answer on
-  its management link when its run at this tree was due (2026-11-30), and that run waits on it;
-- **the web GUI on chosen interfaces, and the cost, on the XGS 136** - both measured on the second XGS
-  3300 only (below);
+- **the real Guacamole from the XGS 136** - the lab's Guacamole host takes connections from the second
+  XGS 3300's address only, so the 136 ran against the stand-in;
 - **Guacamole in a FreeBSD jail on the appliance** - phase 0's measurement of one RDP session's cost on
   the host's processor. It brings FreeBSD's packages (Java, Tomcat, guacamole-server, FreeRDP) onto the
   appliance, whose FreeBSD repositories are not enabled, and waits on a decision to do so;
@@ -326,7 +322,7 @@ authentication on - on a lab host that takes connections from the 3300's address
 - **removal with the plugin on**, in front of the real Guacamole - 2 s, 0 of 25 files, the name gone from
   Caddy's running configuration and refused, the settings and os-caddy kept, the web GUI 200.
 
-**Second XGS 3300, 2026-11-30 03:38-03:44 UTC**, at this branch's tip (de78ec0), the removal's record
+**Second XGS 3300, 2026-11-30 03:38-03:44 UTC**, at de78ec0, the removal's record
 that `install.sh` installed os-caddy:
 
 - **installation** on a box without os-caddy - 11 s, os-caddy installed and the record written; again,
@@ -337,6 +333,56 @@ that `install.sh` installed os-caddy:
 - **os-caddy removed** in System: Firmware: Plugins - an install took the stale record away and wrote it
   again once it had installed os-caddy; a removal with os-caddy gone ended without naming it, the
   directory gone with the record.
+
+**XGS 136, 2026-11-30 15:14-15:28 UTC**, at 9b32ac8 (the tree of de78ec0 and its README), the stand-in
+again, os-caddy 2.2.4 and caddy-custom 2.11.9.1:
+
+- **phase 0's reading** - only OPNsense's repository enabled; no package of Guacamole, Tomcat, FreeRDP or
+  OpenJDK; os-caddy 2.2.4 and caddy-custom 2.11.9.1 in it;
+- **installation** - the earlier one removed with its own `uninstall.sh` and os-caddy in System:
+  Firmware: Plugins; then `install.sh`: 10 s, os-caddy installed and the record written, 25 of 25 files,
+  the page under XGS at order 72, off; run again, 2 s, pkg not asked, the record as it was;
+- **as before** - seven wrong settings refused, config.xml unchanged; the sign-ins (a new one 200 in
+  0.33 s, remembered 0.01 s, `REMOTE_USER` given and a forged one replaced, a WebSocket 101); the
+  refusals, 2.06-2.10 s each; from the PC, five failures 401 in 2.10-2.15 s, then 429 with Retry-After
+  900 in 0.08 s, for a new user name and a forged header too; the one-time password off, the allowed
+  networks;
+- **the five fixes of 2026-11-22** - Caddy as www: three rounds, a sign-in at once 200 in 0.01-0.34 s
+  each time and never a 502, the socket root:www and back to root:wheel; an open WebSocket kept across
+  an Apply that changed the site, os-caddy's own reload and the plugin turned off; https to Guacamole as
+  the help says - unverified, 502; the trust store written, the page's question 200 and Caddy 502 until
+  os-caddy was turned off and on, then three sign-ins 200 and a WebSocket 101; the removal with the
+  plugin on, 2 s, 0 of 25 files, the name refused, the settings and os-caddy kept; the package's
+  removal, no `pkg: unlinkat` line and no file of the plugin left;
+- **the web GUI on chosen interfaces** - on every interface, Caddy's Apply on 80 and 443 failed and the
+  page said why; with Listen Interfaces the management interface only, the web GUI 200 there and a
+  request through Caddy on 443 of another interface 200 in 0.31 s;
+- **the cost** - a new check 0.32 s; 300 remembered requests on one connection 0.37 s, 1.2 ms each and
+  2.2 ms the worst, 0.37 ms of the bridge's processor time each; the bridge 36.1 MiB resident, Caddy
+  59.1 MiB, the load average 0.14 before and after;
+- **the record of os-caddy** - removed with os-caddy staying, the plugin on and off, and an install over
+  it: the record the one file left, its inode the same, the last line saying `install.sh` installed
+  os-caddy; an install with pkg's database untouched;
+- **two faults, fixed on this branch** - the package's removal took the record away with the directory
+  and always said os-caddy stays (fixed in f443d2a); a sign-in remembered for a user disabled in
+  config.xml was still let through until the bridge next read config.xml - 200 at 1.01 s after the save,
+  a new check from about 1.3 s, and up to 0.5 s after the page's Apply (fixed in e8a1ecc).
+
+**Both appliances, 2026-11-30, at e8a1ecc** - the second XGS 3300 15:47-15:53 UTC, the XGS 136
+16:43-16:48 UTC, each from its earlier install removed with its own `uninstall.sh`:
+
+- **the package's removal** - `tools/make-package.sh` on the box (174 KiB), `pkg add` over the record
+  `install.sh` wrote, a sign-in 200 in 0.31-0.33 s; `pkg delete`: the record the one file left, the same
+  inode, no `pkg: unlinkat` line, and the last line saying `install.sh` installed os-caddy; again with
+  os-caddy removed first in System: Firmware: Plugins: the last line without os-caddy and the directory
+  gone;
+- **a user disabled** - in config.xml with no Apply, the sign-in she had remembered sent again 0.01-0.02
+  s after the save: a new check, 401 in 2.06-2.07 s; after an Apply that changed the servers and the
+  one-time password, sent 0.30-0.31 s after the save: 401 in 2.07-2.09 s;
+- **Caddy as www** - three rounds each, a sign-in at once 200 and never a 502, the socket following;
+- **the cost** - 300 remembered requests: on the 136, 1.2-1.3 ms each and 0.37-0.40 ms of the bridge's
+  processor time, against 1.2 ms and 0.37 ms before the change; on the 3300, 1.4 ms and 0.43-0.47 ms,
+  against 1.4 ms and 0.47 ms.
 
 ### Away from an appliance
 
@@ -390,8 +436,7 @@ From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the chec
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
   os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
-  26 have their Arabic in opnsense-arabic already, the other 94 are in its change for this phase, and
-  with it all 120 pass;
+  all 120 have their Arabic in opnsense-arabic (2026-11-30);
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).

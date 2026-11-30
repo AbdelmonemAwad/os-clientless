@@ -22,7 +22,8 @@ reload only where the site changed, the bridge stopped while off and started aga
 while on, configd told, the page as PHP compiled it thrown away and no other page's, the bridge started and
 stopped by the rc script and a pidfile believed only when its process is the bridge's, the bridge stopped and
 the files gone and then the site taken away - os-caddy reloaded once the hook that would write it again is gone -
-nothing of the plugin left by the removal and by the package's, os-caddy never removed and the removal saying when install.sh installed it, the package
+nothing of the plugin left by the removal and by the package's, os-caddy never removed and the removal saying when install.sh installed it -
+that record kept while os-caddy stays, through a removal and an install over it, and gone where os-caddy is - the package
 refused without os-caddy, nothing done by the old package in an upgrade, and every configd action the scripts
 ask for in the plugin's actions file or os-caddy's.
 
@@ -320,7 +321,17 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('install/install.sh')
     check('install.sh, os-caddy not installable: said, the plugin installed all the same, nothing marked',
           (rc, 'could not be installed (pkg install os-caddy)' in out, box.there([SHARE + '/caddy-installed'])), (0, True, []))
+    box.write(box.fake + SHARE + '/caddy-installed', 'installed by install/install.sh\n')
+    rc, out = box.run('install/install.sh')
+    check('install.sh, a mark left where os-caddy has gone since, os-caddy not installable: the mark taken away',
+          (rc, box.there([SHARE + '/caddy-installed'])), (0, []))
     box.caddy(True)
+    box.write(box.fake + SHARE + '/caddy-installed', 'installed by install/install.sh\n')
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh, os-caddy there and marked from before: the mark kept as it was, pkg not asked',
+          (rc, box.called('pkg'), box.read(SHARE + '/caddy-installed')), (0, [], 'installed by install/install.sh\n'))
+    os.remove(box.fake + SHARE + '/caddy-installed')
 
     # the rc script, as installed
     run_dir = box.fake + '/var/run'
@@ -413,12 +424,28 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh again, nothing there: ends 0, os-caddy not reloaded', (rc, box.called('configctl')), (0, []))
+    said_caddy = ('Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed (install/install.sh '
+                  'installed it: System: Firmware: Plugins removes it where nothing else needs it)')
     box.write(box.fake + SHARE + '/caddy-installed', 'installed by install/install.sh\n')
+    for name in ('installed.json', 'update.json', 'update.log', 'releases-from', 'clientless-update.x/tree/README.md'):
+        box.write(box.fake + SHARE + '/' + name, 'x')
     rc, out = box.run('install/uninstall.sh')
-    check('uninstall.sh where install.sh installed os-caddy: said in its last line, its record gone with the rest',
-          (out.strip().splitlines()[-1], box.there([SHARE])),
-          ('Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed (install/install.sh '
-           'installed it: System: Firmware: Plugins removes it where nothing else needs it)', []))
+    check('uninstall.sh where install.sh installed os-caddy and it stays: said in its last line, its record alone kept',
+          (rc, out.strip().splitlines()[-1], box.plugin_files(), box.read(SHARE + '/caddy-installed')),
+          (0, said_caddy, [SHARE, SHARE + '/caddy-installed'], 'installed by install/install.sh\n'))
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh over that os-caddy: the record found and kept, pkg not asked',
+          (rc, box.called('pkg'), box.read(SHARE + '/caddy-installed')), (0, [], 'installed by install/install.sh\n'))
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh after it: said again, the record kept',
+          (rc, out.strip().splitlines()[-1], box.plugin_files()), (0, said_caddy, [SHARE, SHARE + '/caddy-installed']))
+    box.caddy(False)
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh with os-caddy gone since: the record gone with the rest, os-caddy not said to stay',
+          (rc, out.strip().splitlines()[-1], box.plugin_files()),
+          (0, 'Clientless Access removed; its settings stay in config.xml', []))
+    box.caddy(True)
 
     # the package: refused without os-caddy; pkg lays down the files of src/; post-install does the Apply;
     # the old package's scripts do nothing in an upgrade; a removal: the bridge stopped and the site taken

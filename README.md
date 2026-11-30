@@ -269,11 +269,12 @@ node 24 and 26:
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 51
+  34 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 56
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - the removal saying
-  when install.sh installed it, the site taken away and os-caddy reloaded at a removal once the hook
-  is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
+  when install.sh installed it, that record kept while os-caddy stays, through a removal and an install
+  over it, and gone where os-caddy is, the site taken away and os-caddy reloaded at a removal once the
+  hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
   os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
   23 have their Arabic in opnsense-arabic already, the other 94 wait for it there;
@@ -301,7 +302,10 @@ config.xml are kept.
 `sh install/uninstall.sh` stops the bridge, takes the site away and reloads os-caddy, and removes the
 plugin's files, its menu entry and what it last did. The settings stay in config.xml, and os-caddy stays
 installed, with its own settings: remove it in System: Firmware: Plugins if nothing else needs it - the
-removal's last line says when `install/install.sh` installed it.
+removal's last line says when `install/install.sh` installed it. That record,
+`/usr/local/share/os-clientless/caddy-installed`, is the one file the removal leaves while os-caddy
+stays, so that an install over that os-caddy and a later removal still say so; a removal or an install
+finding os-caddy gone takes it away.
 
 **From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package refuses

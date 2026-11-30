@@ -7,7 +7,8 @@
 # and the authentication services, then the site os-caddy serves for it taken away and os-caddy reloaded
 # once its hook is gone, the page as PHP compiled it, and its state in /var/db/os-clientless - what the bridge last did. It
 # changes nothing on the firewall but what it laid down: no rule, no user, no other site of os-caddy's.
-# Kept: the settings in config.xml, and os-caddy itself, which has settings and a page of its own.
+# Kept: the settings in config.xml, and os-caddy itself, which has settings and a page of its own - and,
+# while os-caddy stays, the record that install/install.sh installed it.
 
 # the bridge first, while the rc script that stops it is there
 /usr/local/etc/rc.d/clientless onestop > /dev/null 2>&1 || true
@@ -41,12 +42,23 @@ done
 if [ -n "${SITE}" ] && [ -f /usr/local/opnsense/service/conf/actions.d/actions_caddy.conf ]; then
     configctl caddy reload > /dev/null 2>&1 || true
 fi
-# whether install/install.sh installed os-caddy, said in the last line once its record is gone
+# whether install/install.sh installed os-caddy, said in the last line. Its record is about os-caddy, not
+# this plugin: kept while os-caddy stays - its version marker, as install.sh asks it - so an install over
+# that os-caddy and a later removal still say so; the one file of its own this removal leaves. Where
+# os-caddy is not there, the record goes with the rest, and the last line does not say os-caddy stays.
+CADDY_LINE=
 CADDY_NOTE=
-if [ -f /usr/local/share/os-clientless/caddy-installed ]; then
-    CADDY_NOTE=" (install/install.sh installed it: System: Firmware: Plugins removes it where nothing else needs it)"
+if [ -f /usr/local/opnsense/version/caddy ]; then
+    CADDY_LINE=", and os-caddy stays installed"
+    if [ -f /usr/local/share/os-clientless/caddy-installed ]; then
+        CADDY_NOTE=" (install/install.sh installed it: System: Firmware: Plugins removes it where nothing else needs it)"
+    fi
 fi
-rm -rf /usr/local/share/os-clientless
+if [ -n "${CADDY_NOTE}" ]; then
+    find /usr/local/share/os-clientless -mindepth 1 -maxdepth 1 ! -name caddy-installed -exec rm -rf {} +
+else
+    rm -rf /usr/local/share/os-clientless
+fi
 # what the bridge last did, the result of the last Apply; its socket and its pidfiles if it had to be killed
 rm -rf /var/db/os-clientless /var/run/os-clientless
 rm -f /var/run/clientless.pid /var/run/clientless.daemon.pid
@@ -57,4 +69,4 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_clientless_*' -delete 2> /dev/null || true
 
-echo "Clientless Access removed; its settings stay in config.xml, and os-caddy stays installed${CADDY_NOTE}"
+echo "Clientless Access removed; its settings stay in config.xml${CADDY_LINE}${CADDY_NOTE}"

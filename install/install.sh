@@ -33,8 +33,13 @@ trap - EXIT
 # this site by then. Without it the page says so, and no site is written. Whether it is there is its
 # version marker, as pkg/pre-install.sh, settings.py and the page ask it: os-caddy-devel lays it down
 # too, and is not to have os-caddy installed over it.
+# The mark is about os-caddy, not this plugin: install/uninstall.sh keeps it while os-caddy stays, so an
+# install over that os-caddy finds it and leaves it, and a later removal still says who installed it. A
+# mark left where os-caddy has gone since tells of an os-caddy no longer there: it goes, and is written
+# again only where this install installs os-caddy.
 install -d -m 0755 /usr/local/share/os-clientless
 if [ ! -f /usr/local/opnsense/version/caddy ]; then
+    rm -f /usr/local/share/os-clientless/caddy-installed
     if pkg install -y os-caddy > /dev/null 2>&1; then
         echo "installed by install/install.sh" > /usr/local/share/os-clientless/caddy-installed
         echo "os-caddy installed from OPNsense's repository, off until it is turned on in Services: Caddy: General Settings."

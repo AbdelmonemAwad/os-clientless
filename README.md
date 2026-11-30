@@ -433,8 +433,8 @@ From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the chec
   when install.sh installed it, that record kept while os-caddy stays, through a removal, the package's
   removal and an install over it, and gone where os-caddy is, neither removal then saying os-caddy
   stays, the site taken away and os-caddy reloaded at a removal once the
-  hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 45 checks, as
-  os-blocklists has it;
+  hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 67 checks, as
+  os-blocklists has it, and a repository with no release said as none, not as a failure;
 - **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
   all 120 have their Arabic in opnsense-arabic (2026-11-30);
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
@@ -477,7 +477,8 @@ As os-blocklists: taken by hand, to this repository's **releases** - from **XGS:
 *Plugins* tab, where an os-xgs-npu that lists this plugin is installed, or by running
 `/usr/local/opnsense/scripts/clientless/self-update.py` (`check` to ask). A release is installed only as
 its owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
-forward, by the `install/install.sh` it carries. No cron entry runs it.
+forward, by the `install/install.sh` it carries. No cron entry runs it. Until the first release is
+published, a check says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 

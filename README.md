@@ -99,8 +99,9 @@ by default:
   automatic user creation makes;
 - **remembering a sign-in** - a browser sends the same credentials with every request, and a one-time
   password in them is good for less than a minute, so the bridge remembers a sign-in once checked: by a
-  SHA-256 of the user name, the password and the address they came from, never the credentials, for 60
-  minutes without a request and 12 hours at most by default. It forgets it when its user changes in
+  keyed hash (HMAC-SHA-256, under a random key new at each start of the bridge and never written) of the user name,
+  the password and the address they came from, never the credentials, for 60 minutes without a request
+  and 12 hours at most by default. It forgets it when its user changes in
   config.xml - disabled, expired, out of the group, a new password or code - and forgets every one when
   the servers, the group or the one-time password of Settings change, or a chosen server's own settings,
   and when the bridge stops; Apply keeps them otherwise. Each request asks config.xml whether it
@@ -394,7 +395,7 @@ self-update's answer with no release, which ran away from an appliance, below) -
 From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the checks, run under Python
 3.14, PHP 8.5 and node 24 and 26:
 
-- **the bridge** - `tools/test-bridge.py`, 116 checks: Basic credentials read, and every kind that
+- **the bridge** - `tools/test-bridge.py`, 119 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
   name, password and address - "Basic" however it is written - until unused for the idle minutes or
   older than the lifetime; forgotten when its user changes in config.xml - a new password, disabled, out

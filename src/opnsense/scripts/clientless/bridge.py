@@ -19,9 +19,10 @@ before asking.
 A sign-in is checked by OPNsense's own code, authcheck.php - the authentication servers and the group
 of the page's Settings, through OPNsense's AuthenticationFactory, as IPsec's and OpenVPN's sign-ins are
 - run once for new credentials and remembered: a browser sends the same credentials with every request,
-and a one-time password in them is good for less than a minute. What is remembered is a SHA-256 of the
-user name and the password, as read out of the header - however the browser writes "Basic" - with the
-address they came from, never the credentials, for as long as Settings says:
+and a one-time password in them is good for less than a minute. What is remembered is an HMAC-SHA-256
+(under a random key, new at each start and never written) of the user name and the password, as read
+out of the header - however the browser writes "Basic" - with the address they came from, never the
+credentials, for as long as Settings says:
 unused for so many minutes, at most so many hours. It is forgotten when its user changes in config.xml
 - disabled, expired, out of the group, a new password - when who may sign in changes, and when the
 bridge stops: each request asks config.xml whether it changed - a stat of it, its time, size and inode -
@@ -50,12 +51,14 @@ import binascii
 import collections
 import errno
 import hashlib
+import hmac
 import http.server
 import ipaddress
 import json
 import math
 import os
 import re
+import secrets
 import signal
 import socketserver
 import subprocess
@@ -98,6 +101,7 @@ CHECKS = 4              # checks at one time
 WAIT = 15               # seconds a request waits for its address's turn or for a free check
 TIMEOUT = 30            # seconds one check may take: an LDAP server that does not answer
 KEEP = 1000             # sign-ins remembered at most; the longest unused go first
+KEY = secrets.token_bytes(32)   # what remembered sign-ins are keyed under: new at each start, never written
 SOURCES = 10000         # addresses kept with their failures, and credentials kept as refused, at most
 RECENT = 20             # events kept for the page
 CONFIG_EVERY = 2.0      # seconds before a config.xml that changed and could not be read is read again
@@ -167,10 +171,11 @@ def credentials(value):
 
 
 def credentials_key(user, password, source):
-    """What a sign-in is remembered and refused by: a SHA-256 of the user name and the password as read,
-    so "Basic" and "basic" are the same credentials, and of the source they came from. Neither a user
-    name nor a password holds a NUL."""
-    return hashlib.sha256(('%s\0%s\0%s' % (user, password, source)).encode('utf-8', 'replace')).hexdigest()
+    """What a sign-in is remembered and refused by: an HMAC-SHA-256 under KEY of the user name and the
+    password as read, so "Basic" and "basic" are the same credentials, and of the source they came
+    from. Neither a user name nor a password holds a NUL."""
+    return hmac.new(KEY, ('%s\0%s\0%s' % (user, password, source)).encode('utf-8', 'replace'),
+                    hashlib.sha256).hexdigest()
 
 
 def run_check(user, password, source):

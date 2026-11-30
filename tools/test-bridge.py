@@ -33,11 +33,13 @@ serving loop's reload and stop.
 
     python3 tools/test-bridge.py"""
 import base64
+import hashlib
 import http.client
 import json
 import os
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -261,6 +263,12 @@ with tempfile.TemporaryDirectory() as tmp:
           {k: st['recent'][0][k] for k in ('result', 'user', 'source')}, {'result': 'in', 'user': 'alice', 'source': '198.51.100.7'})
     # the password never reaches the status
     check('the status: no password in it', '123456good' in json.dumps(st), False)
+    # nor the file it is written to, nor the keys the sign-ins are remembered by
+    g.keep(force=True)
+    with open(os.path.join(tmp, 'status.json'), encoding='utf-8') as handle:
+        written = handle.read()
+    check('the status file: no password in it, and none of the keys the sign-ins are remembered by',
+          (len(g.remembered) > 0, '123456good' in written, any(k in written for k in g.remembered)), (True, False, False))
 
 # --- forgotten when config.xml changes ---------------------------------------------------------------------
 
@@ -446,6 +454,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the credentials\' key: the user name, the password and the source as read, not the header\'s text',
           bridge.credentials_key('bob', '161616bob', '198.51.100.40') == bridge.credentials_key('bob', '161616bob', '198.51.100.41'),
           False)
+    check('the credentials\' key: another password, another key',
+          bridge.credentials_key('bob', '161616bob', '198.51.100.40') == bridge.credentials_key('bob', '161617bob', '198.51.100.40'),
+          False)
+
+# --- the credentials' key: under a random key new at each start, never a plain hash of the password ----------
+
+probe = ("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, %r); import bridge; "
+         "print(bridge.credentials_key('alice', '123456good', '198.51.100.7'))"
+         % os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
+starts = [subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True, timeout=60, check=False).stdout.strip()
+          for _ in range(2)]
+plain = hashlib.sha256('alice\0123456good\0198.51.100.7'.encode('utf-8')).hexdigest()
+check('the credentials\' key: two starts of the bridge, two keys for the same sign-in, neither a plain SHA-256 of it',
+      (all(len(k) == 64 for k in starts), starts[0] != starts[1], plain in starts), (True, True, False))
 
 # --- a sign-in that ended: the browser's credentials sent again by itself -----------------------------------
 

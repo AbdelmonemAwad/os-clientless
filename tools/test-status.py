@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-clientless (https://github.com/AbdelmonemAwad/os-clientless). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """What the page is told (scripts/clientless/status.py), away from a firewall: config.xml as
 tools/fixtures/config.xml has it, the bridge's and the site's files in a temporary directory, and
 whether the bridge and Caddy run, and what Guacamole answers, told by the test.

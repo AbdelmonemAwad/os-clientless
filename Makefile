@@ -1,6 +1,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-clientless (https://github.com/AbdelmonemAwad/os-clientless). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 # No PLUGIN_DEPENDS, though os-caddy is needed: the release is built by tools/make-package.sh in a plain
 # FreeBSD virtual machine, whose pkg(8) knows no OPNsense plugin, and the builder gives a dependency only

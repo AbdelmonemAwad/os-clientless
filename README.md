@@ -490,6 +490,29 @@ published, a check says "no release is published yet" (status `none`), not a fai
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense: nothing of it touches the hardware. OPNsense's own IPsec and WireGuard, and os-caddy's own domains, are left as they are.
 
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, Clientless Access looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl clientless selfcheck` runs it by
+hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it until a later check passes
+again: within the hour, at the next boot or after the next update. Each part switched off is an error line in
+the system log under `clientless`, which os-xgs-npu's problem reporter sends, keeps or leaves as its owner chose.
+
+| Part | Switched off | What it looks at |
+|---|---|---|
+| Sign-in | No sign-in is let through: the bridge answers every one that it cannot be checked now, so nobody reaches the Guacamole server through the plugin until a check passes. | OPNsense's own sign-in, through the plugin's service, refusing a user that does not exist with any password (a refused sign-in in the audit log at each check), and the authentication classes it is made of. |
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-clientless/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
+behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
+reaches anyone.
+
+<!-- selfcheck: end -->
+
 ## Licence
 
 BSD 2-Clause - see [LICENSE](LICENSE).

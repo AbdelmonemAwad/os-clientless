@@ -1,0 +1,27 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-clientless",
+ "scripts": "clientless",
+ "tag": "clientless",
+ "title": "Clientless Access",
+ "location": "/ui/clientless",
+ "status": "ClientlessSelfCheck",
+ "parts": {
+  "access": {
+   "name": "the sign-in to the Guacamole server",
+   "label": "Sign-in",
+   "off": "No sign-in is let through: the bridge answers every one that it cannot be checked now, so nobody reaches the Guacamole server through the plugin until a check passes.",
+   "looks": "OPNsense's own sign-in, through the plugin's service, refusing a user that does not exist with any password (a refused sign-in in the audit log at each check), and the authentication classes it is made of."
+  }
+ },
+ "contract": {
+  "classes:OPNsense\\Auth\\AuthenticationFactory": "access",
+  "classes:OPNsense\\Auth\\IService": "access",
+  "files:/usr/local/opnsense/service/conf/actions.d/actions_caddy.conf": "access",
+  "configd:caddy reload": "access"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "models": ["OPNsense\\Clientless\\Clientless"]
+}

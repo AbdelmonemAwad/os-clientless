@@ -409,6 +409,9 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     calls = box.called()
+    check('uninstall.sh: a self-check still running stopped (the self-check kit\'s block)',
+          [c for c in calls if '/selfcheck' in c], ['pkill -f %s/usr/local/opnsense/scripts/[c]lientless/selfcheck' % box.fake])
+    calls = [c for c in calls if '/selfcheck' not in c]
     check('uninstall.sh: the bridge stopped first, while the hook is there, then what the rc script did not find',
           calls[:3], ['rc.d clientless onestop hook=yes', 'pkill -f daemon: [c]lientless\\[',
                       'pkill -f %s/usr/local/opnsense/scripts/[c]lientless/' % box.fake])

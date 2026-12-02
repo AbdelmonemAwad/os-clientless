@@ -783,9 +783,13 @@ def serve(gate, path=settings.SOCKET, stop=None, again=None, sleep=time.sleep):
         gate.keep(force=True)
 
 
+ORIGIN = 'bridge.py, from os-clientless (https://github.com/AbdelmonemAwad/os-clientless)'
+
+
 def main(argv):
     if (argv[1] if len(argv) > 1 else '') != 'run':
         print('usage: bridge.py run [--service]', file=sys.stderr)
+        print(ORIGIN, file=sys.stderr)
         return 2
     stop, again = [], []
     signal.signal(signal.SIGTERM, lambda number, frame: stop.append(number))
@@ -798,6 +802,7 @@ def main(argv):
     try:
         gate = Gate()
         log('started, on %s' % settings.SOCKET)
+        log(ORIGIN)
         serve(gate, settings.SOCKET, stop, again)
     except OSError as exc:
         log('it could not listen on %s: %s' % (settings.SOCKET, error_text(exc)), error=True)

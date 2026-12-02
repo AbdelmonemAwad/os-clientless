@@ -1,5 +1,6 @@
 #!/bin/sh
-# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
 #
 # Run by pkg(8) before the files of os-clientless are removed. The rc script that stops the bridge is a
 # packaged file: by post-deinstall it is gone. So the bridge is stopped here, and the site os-caddy

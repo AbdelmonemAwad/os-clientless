@@ -193,7 +193,7 @@ namespace {
     /* every configd action the API asks for is the plugin's, or os-caddy's reload (www/caddy's actions_caddy.conf) */
     $actions = file_get_contents(dirname(__DIR__) . '/src/opnsense/service/conf/actions.d/actions_clientless.conf');
     preg_match_all('/^\[(\w+)\]$/m', $actions, $found);
-    check($found[1] === ['status', 'apply', 'start', 'stop', 'restart', 'reload'],
+    check($found[1] === ['status', 'apply', 'start', 'stop', 'restart', 'reload', 'selfcheck'],
           'configd: status, apply, start, stop, restart and reload, the API\'s and the service\'s');
     $asked = [];
     foreach (['clientless apply', 'caddy reload', 'clientless reload', 'clientless stop', 'clientless status'] as $event) {

@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-clientless (https://github.com/AbdelmonemAwad/os-clientless). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 # Remove Clientless Access: the bridge stopped, its files, its place in the menu and among the services
 # and the authentication services, then the site os-caddy serves for it taken away and os-caddy reloaded
@@ -16,6 +19,17 @@
 # started; the brackets keep the patterns from matching a shell that carries this text
 /bin/pkill -f 'daemon: [c]lientless\[' 2> /dev/null || true
 /bin/pkill -f '/usr/local/opnsense/scripts/[c]lientless/' 2> /dev/null || true
+
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[c]lientless/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-clientless-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-clientless-selfcheck \
+    /usr/local/etc/cron.d/clientless-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/ClientlessSelfCheckStatus.php
+# selfcheck: end
 
 # the hook, the rc script, the actions and the authentication service, then everything else src/ lays down
 rm -f /usr/local/etc/inc/plugins.inc.d/clientless.inc

@@ -1,0 +1,214 @@
+{
+ "kit": 1,
+ "models": [
+  "OPNsense\\Clientless\\Clientless"
+ ],
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/load_phalcon.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/service/conf/actions.d/actions_caddy.conf",
+   "part": "access",
+   "section": "files"
+  },
+  {
+   "entry": "OPNsense\\Auth\\AuthenticationFactory",
+   "part": "access",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Auth\\AuthenticationFactory::authenticate",
+   "part": "access",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Auth\\AuthenticationFactory::listServers",
+   "part": "access",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Auth\\IService",
+   "part": "access",
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\AuthGroupField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\AuthenticationServerField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\CertificateField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\HostnameField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\IntegerField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\NetworkField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\OptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\TextField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\ACL",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\ACL::inGroup",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::object",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "configd_run",
+   "part": null,
+   "section": "functions"
+  },
+  {
+   "entry": "mwexecf",
+   "part": null,
+   "section": "functions"
+  },
+  {
+   "entry": "caddy reload",
+   "part": "access",
+   "section": "configd"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/clientless-selfcheck",
+  "/usr/local/etc/rc.syshook.d/start/50-clientless-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-clientless-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/ClientlessSelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/clientless/safemode.py",
+  "/usr/local/opnsense/scripts/clientless/selfcheck.py",
+  "/usr/local/opnsense/scripts/clientless/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/clientless/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/clientless/selfcheck_probe.php",
+  "/usr/local/opnsense/service/conf/actions.d/actions_clientless.conf"
+ ],
+ "parts": {
+  "access": "the sign-in to the Guacamole server"
+ },
+ "plugin": "os-clientless",
+ "record": "/var/db/os-clientless/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-clientless",
+ "tag": "clientless",
+ "title": "Clientless Access"
+}

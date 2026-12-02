@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-clientless (https://github.com/AbdelmonemAwad/os-clientless). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """The installer, the removal, the package's four scripts, place-menu.sh and the rc script, run in a
 temporary root.
 
@@ -409,6 +412,9 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     calls = box.called()
+    check('uninstall.sh: a self-check still running stopped (the self-check kit\'s block)',
+          [c for c in calls if '/selfcheck' in c], ['pkill -f %s/usr/local/opnsense/scripts/[c]lientless/selfcheck' % box.fake])
+    calls = [c for c in calls if '/selfcheck' not in c]
     check('uninstall.sh: the bridge stopped first, while the hook is there, then what the rc script did not find',
           calls[:3], ['rc.d clientless onestop hook=yes', 'pkill -f daemon: [c]lientless\\[',
                       'pkill -f %s/usr/local/opnsense/scripts/[c]lientless/' % box.fake])

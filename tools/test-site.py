@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-clientless (https://github.com/AbdelmonemAwad/os-clientless). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """The site os-caddy imports (scripts/clientless/caddysite.py), away from a firewall: the settings as
 tools/fixtures/config.xml has them, the site's three files in a temporary directory, and Caddy's
 validate a stand-in that answers as told.

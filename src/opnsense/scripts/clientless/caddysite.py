@@ -455,6 +455,7 @@ def main(argv):
         print(json.dumps(result, sort_keys=True))
         return 0
     print('usage: caddysite.py apply | sync | show', file=sys.stderr)
+    print('caddysite.py, from os-clientless (https://github.com/AbdelmonemAwad/os-clientless)', file=sys.stderr)
     return 2
 
 

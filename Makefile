@@ -10,7 +10,7 @@
 # the origin and version pkg(8) says - it will not guess them. So pkg/pre-install.sh refuses the package
 # without os-caddy, and install/install.sh installs os-caddy from OPNsense's repository where it is not.
 PLUGIN_NAME=		clientless
-PLUGIN_VERSION=		1.0.0
+PLUGIN_VERSION=		1.0.1
 PLUGIN_COMMENT=		OPNsense users signed in to a Guacamole server behind Caddy
 PLUGIN_MAINTAINER=	eg2@live.com
 

@@ -30,17 +30,14 @@
 
 The members of one OPNsense group signed in to Apache Guacamole, on a host of its own, from a browser with nothing to install - by the firewall's own authentication servers, a one-time password required by default, behind os-caddy.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> Clientless Access as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
->
-> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-12-02).** Its first part is here: the one piece the existing way of
-> doing this lacked - Guacamole on another host behind os-caddy was there; signing in with the
-> firewall's own users was not. Off by default. ~~It has not run on an appliance or with a Guacamole
-> yet.~~ It has run on two appliances with OPNsense 26.7.9_1 since: on the XGS 136 (2026-11-21) and the
-> second XGS 3300 (2026-11-22) against a stand-in for Guacamole, and on that 3300 against a real
-> Guacamole 1.6.0, an SSH session from it through os-caddy (2026-11-29); on both again on 2026-11-30, the
-136 through that day's tree against the stand-in and both with the two fixes it gave. What was run is under
+> **1.0.3, the latest release (2026-12-22).** Its first part is here since 1.0.0, the first release
+> (2026-12-02): the one piece the existing way of doing this lacked - Guacamole on another host behind
+> os-caddy was there; signing in with the firewall's own users was not. Off by default. 1.0.1 to 1.0.3
+> changed its self-check, its source headers and its comments, as each release's notes say. Before 1.0.0
+> it ran on two appliances with OPNsense 26.7.9_1: on the XGS 136 (2026-11-21) and the second XGS 3300
+> (2026-11-22) against a stand-in for Guacamole, and on that 3300 against a real Guacamole 1.6.0, an SSH
+> session from it through os-caddy (2026-11-29); on both again on 2026-11-30, the 136 through that day's
+> tree against the stand-in and both with the two fixes it gave. What was run is under
 > [What is tested](#what-is-tested), what was not under [Not yet](#not-yet-and-why).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#setting-it-up">Setting it up</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
@@ -98,7 +95,7 @@ by default:
   of Settings in the order their list shows them, the group of Settings by its gid. Every refusal takes
   as long, whatever was wrong: at least two seconds for each server tried, what OPNsense's own penalty
   makes a wrong password cost. The factory alone refuses a user outside the group at once when a server
-  took her password, so its time would tell that password; it tells nothing here. The factory writes
+  took their password, so its time would tell that password; it tells nothing here. The factory writes
   each sign-in and refusal to the audit log
   (System: Log Files: Audit), and the plugin adds a line with the address it came from, as the web GUI's
   login adds its own. The credentials reach the check on its standard input, never on a command line;
@@ -132,7 +129,7 @@ by default:
   minutes, by default (3 to 20, 1 to 1440 minutes): a 429 with its Retry-After, and a line in the audit
   log. An IPv6 address counts by its /64. A sign-in already remembered from a refused address goes on -
   the address may be shared, a NAT - while new credentials from it are refused; a sign-in clears the
-  failures of its own user name from its address, her own typos, and nobody else's. The same wrong
+  failures of its own user name from its address, their own typos, and nobody else's. The same wrong
   credentials sent again within a minute are answered without a check and counted once, so a browser's
   parallel requests are one attempt - "Basic" however the browser writes it; the same new credentials
   asked for at once are checked once; four checks run at a time, one at a time from each address. So
@@ -236,7 +233,14 @@ the servers, the group, and the certificate; the allowed networks where users co
 - **a plain OPNsense** - the installation and removal on an OPNsense without os-xgs-npu: the lab's
   virtual machine for it was not running;
 - **the page in a browser** - not opened yet, in either theme or language: its data was read through
-  the scripts the page's API calls (below).
+  the scripts the page's API calls (below);
+- **an update from the buttons of XGS: Updates** - os-xgs-npu lists this plugin on its *Plugins* tab
+  since 0.2.0-alpha.2. The update to 1.0.2 ran on the second XGS 3300 on 2026-12-21 through the tab's own
+  runner, `plugins.py update os-clientless`, called from a shell
+  ([os-xgs-npu#1409](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1409): two updates started a
+  moment apart ran at once, three of that evening's seven installs failed at the first try and each
+  updated at the next; since os-xgs-npu#1410, released in 0.2.0-alpha.5, the second is answered `busy`);
+  from the page's Update button it was not tried.
 
 ## What is tested
 
@@ -250,8 +254,8 @@ model and Apply run as the page runs it; the page's data was read through config
 the scripts its API calls. Each run ended with the box put back as it was kept: config.xml and its
 backups as before, the lab's users, authority, files and stand-ins gone.
 
-**XGS 136, 2026-11-21 23:13-23:26 UTC**, at an earlier commit of this branch, before the page's tidy
-and the fixes of 2026-11-22 below, Guacamole a stand-in on the box's loopback that reports what
+**XGS 136, 2026-11-21 23:13-23:26 UTC**, at an earlier commit of the branch of [#1](https://github.com/AbdelmonemAwad/os-clientless/pull/1), which
+became 1.0.0, before the page's tidy and the fixes of 2026-11-22 below, Guacamole a stand-in on the box's loopback that reports what
 reaches it:
 
 - **installation** - 9 s, os-caddy 2.2.3 and caddy-custom 2.11.9 installed by `install.sh`, 25 of 25
@@ -289,7 +293,7 @@ explanations behind full help - and each fix below as it came, the same stand-in
 - **as on the 136** - the installation (8 s), seven wrong settings, the sign-ins (a new one 200 in
   0.31-0.33 s), the refusals (2.06-2.07 s), the guessing from the PC, a refused address, the one-time
   password off, the allowed networks and the forgetting, a disabled user forgotten too (401);
-- **five faults, fixed on this branch and each run again after its fix** - Caddy as www got 502 for the
+- **five faults, fixed on that branch and each run again after its fix** - Caddy as www got 502 for the
   first requests after os-caddy was turned off and on, the socket still root's: with the socket opened
   to Caddy's user before Caddy runs, three rounds with a request at once each time and never a 502;
   every os-caddy reload ended an open WebSocket (close 1001): with the site keeping an open session
@@ -325,7 +329,7 @@ authentication on - on a lab host that takes connections from the 3300's address
 - **the real Guacamole** - the page's question 200; through os-caddy, `/guacamole/` Guacamole's page 200;
   its `/api/tokens` with no Guacamole credentials 200 in 0.02 s as the member, by its header
   authentication; with a forged `REMOTE_USER` of `guacadmin`, answered as the member; no credentials
-  401 from the bridge, Guacamole not asked; the member saw the one connection given to her, and no
+  401 from the bridge, Guacamole not asked; the member saw the one connection given to them, and no
   system permission;
 - **an SSH session** - to the lab host, through Guacamole's WebSocket tunnel through os-caddy: 101 in
   0.02 s, the first drawing at 0.45 s, about 160 instructions in 12 s and no error; the keys typed made
@@ -380,13 +384,13 @@ installed os-caddy, kept by a removal while os-caddy stays:
 - **the record of os-caddy** - removed with os-caddy staying, the plugin on and off, and an install over
   it: the record the one file left, its inode the same, the last line saying `install.sh` installed
   os-caddy; an install with pkg's database untouched;
-- **two faults, fixed on this branch since** - the package's removal took the record away with the
+- **two faults, fixed on that branch since** - the package's removal took the record away with the
   directory and always said os-caddy stays; a sign-in remembered for a user disabled in config.xml was
   still let through until the bridge next read config.xml - 200 at 1.01 s after the save, a new check
   from about 1.3 s, and up to 0.5 s after the page's Apply.
 
-**Both appliances, 2026-11-30, with those two fixes** (the code this branch has, apart from the
-self-update's answer with no release, which ran away from an appliance, below) - the second XGS 3300
+**Both appliances, 2026-11-30, with those two fixes** (the code that branch was merged with, apart from
+the self-update's answer with no release, which ran away from an appliance, below) - the second XGS 3300
 15:47-15:53 UTC, the XGS 136 16:43-16:48 UTC, each from its earlier install removed with its own
 `uninstall.sh`:
 
@@ -395,7 +399,7 @@ self-update's answer with no release, which ran away from an appliance, below) -
   inode, no `pkg: unlinkat` line, and the last line saying `install.sh` installed os-caddy; again with
   os-caddy removed first in System: Firmware: Plugins: the last line without os-caddy and the directory
   gone;
-- **a user disabled** - in config.xml with no Apply, the sign-in she had remembered sent again 0.01-0.02
+- **a user disabled** - in config.xml with no Apply, the sign-in remembered for them sent again 0.01-0.02
   s after the save: a new check, 401 in 2.06-2.07 s; after an Apply that changed the servers and the
   one-time password, sent 0.30-0.31 s after the save: 401 in 2.07-2.09 s;
 - **Caddy as www** - three rounds each, a sign-in at once 200 and never a 502, the socket following;
@@ -405,8 +409,9 @@ self-update's answer with no release, which ran away from an appliance, below) -
 
 ### Away from an appliance
 
-From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the checks, run under Python
-3.14, PHP 8.5 and node 24 and 26:
+The checks, run under Python 3.14, PHP 8.5 and node 24 and 26 on the branch of the first release - first
+on 2026-11-20, last on 2026-11-30 at its tip - and since then by the checks workflow at every change; the
+counts below are those of main's checks at 1.0.3 (2026-12-22):
 
 - **the bridge** - `tools/test-bridge.py`, 119 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
@@ -441,12 +446,12 @@ From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the chec
   audit lines, every refusal as long - two seconds for each server tried - and the script run as the
   bridge runs it, its refusals timed. And once, away from the checks, OPNsense 26.7's
   own `AuthenticationFactory`, `Local`, `LocalTOTP` and `TOTP` classes finding the service by its name
-  and signing in a user of the group with a code and a password, refusing her password alone, a user
+  and signing in a user of the group with a code and a password, refusing their password alone, a user
   outside the group, a server without a one-time password while one is required, and anyone while off;
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 58
+  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 59
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - each removal saying
   when install.sh installed it, that record kept while os-caddy stays, through a removal, the package's
@@ -454,17 +459,21 @@ From this branch - first on 2026-11-20, last on 2026-11-30 at its tip - the chec
   stays, the site taken away and os-caddy reloaded at a removal once the
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 67 checks, as
   os-blocklists has it, and a repository with no release said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
-  all 120 have their Arabic in opnsense-arabic (2026-11-30);
+- **the self-check** - `tools/test-selfcheck.py`, 9 checks: the sign-in's part passing where OPNsense's
+  sign-in refuses a user that does not exist, and failing where it lets one through, answers oddly or
+  cannot be asked; the credentials on the standard input, never on the command line; no sign-in let
+  through while the part is off; and `tools/test-selfcheck-core.py`, 89 checks of the self-check's common
+  part, written here by os-xgs-npu's self-check kit;
+- **the strings** - `tools/check-strings.py`: each of the 122 strings the GUI shows is in `source.json`;
+  all 122 have their Arabic in opnsense-arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-clientless`. ~~There is no
-release yet.~~ Its releases, each with its package, are under
-[Releases](https://github.com/AbdelmonemAwad/os-clientless/releases).
+It is not in the OPNsense plugin repository, so there is no `pkg install os-clientless`. Its releases,
+each with its package, are under [Releases](https://github.com/AbdelmonemAwad/os-clientless/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -486,7 +495,7 @@ removal's last line says when `install/install.sh` installed it. That record,
 stays, so that an install over that os-caddy and a later removal still say so; a removal or an install
 finding os-caddy gone takes it away.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. The package refuses
 to install without os-caddy. Its removal, `pkg delete os-clientless`, does what `install/uninstall.sh`
 does, and keeps that record of os-caddy the same way.
@@ -494,12 +503,11 @@ does, and keeps that record of os-caddy the same way.
 ## Updates
 
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its
-*Plugins* tab, where an os-xgs-npu that lists this plugin is installed, or by running
+*Plugins* tab, where an os-xgs-npu that lists this plugin is installed (0.2.0-alpha.2 or later), or by running
 `/usr/local/opnsense/scripts/clientless/self-update.py` (`check` to ask). A release is installed only as
 signed with the project's release key (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only
-forward, by the `install/install.sh` it carries. No cron entry runs it. ~~Until the first release is
-published,~~ Where no release is published, a check says "no release is published yet" (status `none`),
-not a failure.
+forward, by the `install/install.sh` it carries. No cron entry runs it. Where no release is published,
+a check says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 

@@ -14,6 +14,21 @@ needs os-caddy.
 Plugin Changelog
 ================
 
+1.0.4
+
+* A sign-in that could not be decided, as when an authentication server
+  did not answer, lets nobody in and switches nothing off (#18, #20). A
+  user that does not exist let through still switches the sign-in off
+* The page says above its tabs that the self-check switched the sign-in
+  off, and when it comes back
+* The self-check: what it cannot look at for a while switches nothing
+  off any more, as a library away in the middle of an update, a program
+  that did not end in time or no free memory; after three hours of that
+  it has failed
+* The self-check: after an update of OPNsense it looks once before the
+  reboot, and again when the update is over; two plugins looking in the
+  same minute no longer take each other for an update
+
 1.0.3
 
 * The self-check sees cron stopped while jobs it had started still run:

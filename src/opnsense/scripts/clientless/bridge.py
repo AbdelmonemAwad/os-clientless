@@ -186,6 +186,18 @@ def credentials_key(user, password, source):
                     hashlib.sha256).hexdigest()
 
 
+class NoAnswer(ValueError):
+    """authcheck.php ended without an answer; done is its finished run, which the self-check looks at."""
+
+    def __init__(self, done):
+        super().__init__('no answer from authcheck.php (exit %d)' % done.returncode)
+        self.done = done
+
+
+class SwitchedOff(ValueError):
+    """No sign-in is asked while the self-check has it switched off."""
+
+
 def run_check(user, password, source, safe=True):
     """One sign-in checked by authcheck.php - OPNsense's AuthenticationFactory, the plugin's servers and
     group - the credentials on its standard input, never on its command line: {'ok', 'user', 'reason'}.
@@ -193,7 +205,7 @@ def run_check(user, password, source, safe=True):
     has the sign-in switched off (selfcheck.py), so that none is let through: the bridge answers that it
     cannot be checked now. safe False: the self-check's own sign-in, which asks all the same."""
     if safe and safemode.off('access'):
-        raise ValueError('the sign-in is switched off by the self-check')
+        raise SwitchedOff('the sign-in is switched off by the self-check')
     done = subprocess.run([PHP, CHECK], input=json.dumps({'user': user, 'password': password, 'source': source}),
                           capture_output=True, text=True, timeout=TIMEOUT, check=False)
     for line in reversed(done.stdout.splitlines()):
@@ -201,7 +213,7 @@ def run_check(user, password, source, safe=True):
             answer = json.loads(line)
             if isinstance(answer, dict) and isinstance(answer.get('ok'), bool):
                 return answer
-    raise ValueError('no answer from authcheck.php (exit %d)' % done.returncode)
+    raise NoAnswer(done)
 
 
 def write_json(path, data):
@@ -467,12 +479,15 @@ class Gate:
                 except (OSError, ValueError, subprocess.SubprocessError) as exc:
                     detail = error_text(exc) if isinstance(exc, OSError) else (str(exc)[:200] or exc.__class__.__name__)
                     with self.lock:
-                        self.error = {'at': int(self.clock()), 'code': 'check', 'detail': detail}
+                        self.error = {'at': int(self.clock()), 'detail': detail,
+                                      'code': 'selfcheck' if isinstance(exc, SwitchedOff) else 'check'}
                         self._event('error', user, shown, 'check')
                     log('the sign-in of %s from %s could not be checked: %s' % (user, shown, detail), error=True)
                     return busy()
                 finally:
                     self.slots.release()
+                with self.lock:
+                    self.error = None       # this one was checked, let in or refused
             finally:
                 turn[0].release()
         finally:
@@ -489,7 +504,6 @@ class Gate:
                 self.load()
             now = self.monotonic()
             with self.lock:
-                self.error = None
                 user_entry = (self.conf or {}).get('users', {}).get(name, {})
                 self.lapsed.pop(key, None)
                 self.remembered[key] = {'user': name, 'source': shown, 'created': now, 'last': now,

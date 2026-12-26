@@ -566,6 +566,14 @@ with tempfile.TemporaryDirectory() as tmp:
     ch.answers['666666pw'] = {'ok': False, 'reason': 'error', 'error': 'Error'}
     a = g.handle(basic('alice', '666666pw'), '198.51.100.7')
     check('OPNsense\'s code failing on its way (reason error): 503, not counted', (a.status, g.status()['refused']), (503, 0))
+    ch.answers['555555pw'] = {'ok': False, 'reason': 'password'}
+    a = g.handle(basic('alice', '555555pw'), '198.51.100.7')
+    check('the next one checked, though refused, clears the error: the last sign-in was checked',
+          (a.status, g.status()['error'], g.status()['refused']), (401, None, 1))
+    ch.answers['444444pw'] = bridge.SwitchedOff('the sign-in is switched off by the self-check')
+    a = g.handle(basic('alice', '444444pw'), '198.51.100.7')
+    check('switched off by the self-check: 503, and kept as that', (a.status, g.status()['error']['code'],
+          g.status()['error']['detail']), (503, 'selfcheck', 'the sign-in is switched off by the self-check'))
     ch.answers['777777pw'] = {'ok': True, 'user': 'alice\r\nX: y'}
     a = g.handle(basic('alice', '777777pw'), '198.51.100.7')
     check('a user name that could end a header line is never answered with', a.status, 401)

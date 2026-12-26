@@ -74,6 +74,14 @@
         }
         /* KIT-JS-END */
 
+        /* a part the self-check has switched off (selfcheck.py), or whose switch is not done yet: said above the tabs,
+           whichever is open */
+        function say_held(target, part, how) {
+            $(target).text(!how ? '' : plain(part) + ': ' + plain(how === 'late' ?
+                "{{ lang._('not yet switched off, or on again, by the self-check: something it relies on in OPNsense changed. It is tried every hour, and at the next boot or update; until then it may be as it was.') }}" :
+                "{{ lang._('switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.') }}")).toggle(!!how);
+        }
+
         /* why the site is not in place: caddysite.py's code, in the page's language; the program's words after it */
         const refusals = {
             'invalid': "{{ lang._('Caddy refused the site:') }}",
@@ -145,6 +153,7 @@
 
         function draw(d) {
             const $cards = $('#cl-cards').empty();
+            say_held('#cl-held', "{{ lang._('Sign-in') }}", d && d.selfcheck);
             if (!d || !d.state || d.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-desktop', "{{ lang._('Clientless Access') }}", "{{ lang._('Its status could not be read.') }}",
                     d && d.error ? d.error.message : ''));
@@ -197,7 +206,7 @@
                 bs = bridge.running ? plain("{{ lang._('bridge running · %s signed in now') }}").replace('%s', count((bridge.users || []).length))
                     : plain("{{ lang._('bridge not running: Apply starts it') }}");
             }
-            $cards.append(card(on ? (bridge.running ? 'ok' : 'bad') : '', 'fa-right-to-bracket', "{{ lang._('Sign-ins today') }}",
+            $cards.append(card(on ? (!bridge.running ? 'bad' : (d.selfcheck ? 'warn' : 'ok')) : '', 'fa-right-to-bracket', "{{ lang._('Sign-ins today') }}",
                 count(c.signins), bs));
 
             /* today's refusals, and the addresses refused now */
@@ -307,6 +316,7 @@
     <div id="cl-error" class="text-warning" style="display: none;"></div>
 </div>
 
+<div id="cl-held" class="alert alert-warning" role="alert" style="display: none; margin: 0 0 10px;"></div>
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
     <li><a data-toggle="tab" href="#signins">{{ lang._('Sign-ins') }}</a></li>

@@ -32,6 +32,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bridge                                                            # noqa: E402
+import safemode                                                          # noqa: E402
 import settings                                                          # noqa: E402
 import caddysite                                                         # noqa: E402
 
@@ -81,6 +82,19 @@ def probe(guac, timeout=PROBE_TIMEOUT):
     return {'reached': True, 'code': code, 'error': None}
 
 
+def switched(part):
+    """What the page says of a part of the plugin (safemode.py): 'off' while the self-check has it switched off, 'late'
+    while switching it, off or on again, is not done yet; None while it is on."""
+    return 'late' if safemode.late(part) else 'off' if safemode.off(part) else None
+
+
+def unchecked(last):
+    """The last sign-in that could not be checked, as the bridge kept it: not one refused while the self-check had
+    the sign-in switched off, which the page says above its tabs for as long as it is."""
+    error = last.get('error')
+    return None if isinstance(error, dict) and error.get('code') == 'selfcheck' else error
+
+
 def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESULT, site_file=settings.SITE,
            alive=running, caddy_alive=caddysite.caddy_running, ask=probe, installed=None, now=None, files=None):
     now = time.time() if now is None else now
@@ -113,10 +127,11 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
     servers = conf['known_servers']
     return {
         'state': state, 'enabled': conf['enabled'], 'read': conf['read'],
+        'selfcheck': switched('access') if conf['enabled'] else None,
         'name': conf['site']['name'] if conf['site'] else conf['domain'], 'address': address,
         'bridge': {
             'running': up, 'started': last.get('started'), 'remembered': int(last.get('remembered') or 0),
-            'users': last.get('users') or [], 'error': last.get('error'), 'at': last.get('at'),
+            'users': last.get('users') or [], 'error': unchecked(last), 'at': last.get('at'),
         },
         'caddy': {
             'installed': bool(installed), 'enabled': bool(caddy['enabled']), 'running': bool(installed and caddy_alive()),

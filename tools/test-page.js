@@ -434,6 +434,13 @@ status(with_({guacamole: {set: false, checked: false, reached: null}}));
 check('Guacamole not set: amber', [cards()[1].cls, cards()[1].value], ['warn', 'not set']);
 
 /* the bridge, the refusals */
+status(with_({selfcheck: 'off'}));
+check('the sign-in switched off by the self-check: said above the tabs, the sign-ins\' card amber', [shown('cl-held'), cards()[2].cls],
+    ['Sign-in: switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later ' +
+        'check passes: every hour, and at the next boot or update.', 'warn']);
+status(with_({}));
+check('on again: nothing of it said', [shown('cl-held'), cards()[2].cls], [null, 'ok']);
+check('the line lies above the tabs', volt.indexOf('id="cl-held"') > 0 && volt.indexOf('id="cl-held"') < volt.indexOf('id="maintabs"'), true);
 status(with_({bridge: {running: false, users: []}}));
 check('the bridge not running: the sign-ins card red, Apply starts it', [cards()[2].cls, cards()[2].sub],
     ['bad', 'bridge not running: Apply starts it']);

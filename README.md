@@ -413,7 +413,7 @@ The checks, run under Python 3.14, PHP 8.5 and node 24 and 26 on the branch of t
 on 2026-11-20, last on 2026-11-30 at its tip - and since then by the checks workflow at every change; the
 counts below are those of main's checks at 1.0.3 (2026-12-22):
 
-- **the bridge** - `tools/test-bridge.py`, 119 checks: Basic credentials read, and every kind that
+- **the bridge** - `tools/test-bridge.py`, 121 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
   name, password and address - "Basic" however it is written - until unused for the idle minutes or
   older than the lifetime; forgotten when its user changes in config.xml - a new password, disabled, out
@@ -438,9 +438,9 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
   bridge's socket opened to Caddy's user before Caddy starts; the names and addresses taken and refused,
   one table with the model's; the model's XML and the form in step with the scripts; what the help and
   this README say of what the code does;
-- **the page's status** - `tools/test-status.py`, 29 checks: os-caddy, the site and whether it is still
+- **the page's status** - `tools/test-status.py`, 32 checks: os-caddy, the site and whether it is still
   what config.xml gives, the address users open, today's counts, the ports the web GUI holds in each
-  case, Guacamole asked for real on the loopback;
+  case, Guacamole asked for real on the loopback; the sign-in switched off by the self-check;
 - **OPNsense's side** - `tools/test-auth.php`, 33 checks: the authentication service as the factory
   finds it, its servers with and without a one-time password, its group; `authcheck.php`'s answers and
   audit lines, every refusal as long - two seconds for each server tried - and the script run as the
@@ -451,7 +451,7 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  37 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 59
+  40 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 59
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - each removal saying
   when install.sh installed it, that record kept while os-caddy stays, through a removal, the package's
@@ -459,13 +459,14 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
   stays, the site taken away and os-caddy reloaded at a removal once the
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 67 checks, as
   os-blocklists has it, and a repository with no release said as none, not as a failure;
-- **the self-check** - `tools/test-selfcheck.py`, 9 checks: the sign-in's part passing where OPNsense's
+- **the self-check** - `tools/test-selfcheck.py`, 20 checks: the sign-in's part passing where OPNsense's
   sign-in refuses a user that does not exist, and failing where it lets one through, answers oddly or
-  cannot be asked; the credentials on the standard input, never on the command line; no sign-in let
-  through while the part is off; and `tools/test-selfcheck-core.py`, 89 checks of the self-check's common
-  part, written here by os-xgs-npu's self-check kit;
-- **the strings** - `tools/check-strings.py`: each of the 122 strings the GUI shows is in `source.json`;
-  all 122 have their Arabic in opnsense-arabic;
+  cannot be asked; no answer, and nothing switched, where it could not decide for want of time, memory or
+  a library; the credentials on the standard input, never on the command line; no sign-in let through
+  while the part is off; and `tools/test-selfcheck-core.py`, 262 checks of the self-check's common part,
+  written here by os-xgs-npu's self-check kit;
+- **the strings** - `tools/check-strings.py`: each of the 125 strings the GUI shows is in `source.json`;
+  all 125 have their Arabic in opnsense-arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
@@ -521,18 +522,26 @@ At boot, after every update of OPNsense and after every install or update of the
 what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
 templates its `contract.json` names, and what its own checks read (`configctl clientless selfcheck` runs it by
 hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
-and the traffic go on - and OPNsense's status, the bell in its header, names it until a later check passes
-again: within the hour, at the next boot or after the next update. Each part switched off is an error line in
-the system log under `clientless`, which os-xgs-npu's problem reporter sends, keeps or leaves as its owner chose.
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `clientless`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
 
 | Part | Switched off | What it looks at |
 |---|---|---|
-| Sign-in | No sign-in is let through: the bridge answers every one that it cannot be checked now, so nobody reaches the Guacamole server through the plugin until a check passes. | OPNsense's own sign-in, through the plugin's service, refusing a user that does not exist with any password (a refused sign-in in the audit log at each check), and the authentication classes it is made of. |
+| Sign-in | No sign-in is let through: the bridge answers every one that it cannot be checked now, so nobody reaches the Guacamole server through the plugin until a check passes. The page says so above its tabs. | OPNsense's own sign-in, through the plugin's service, refusing a user that does not exist with any password (a refused sign-in in the audit log at each check), and the authentication classes it is made of. |
+
+Also looked at, each a warning in the system log that switches nothing off: what an Apply uses of OPNsense's
+and of os-caddy's, Caddy's reload among it.
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
 
 The self-checks of all the plugins installed look one after another, never all at once. The record of the
-last one is `/var/db/os-clientless/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
-behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
-reaches anyone.
+last one is `/var/db/os-clientless/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
 
 <!-- selfcheck: end -->
 

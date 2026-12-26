@@ -108,6 +108,21 @@ with tempfile.TemporaryDirectory() as tmp:
           ('on', 'remote.example.com', 'https://remote.example.com:8443/guacamole/'))
     check('the bridge running, who it remembers', (got['bridge']['running'], got['bridge']['users'], got['bridge']['remembered']),
           (True, ['alice'], 2))
+    with open(box.bridge, encoding='utf-8') as handle:
+        kept = json.load(handle)
+    record = os.path.join(tmp, 'selfcheck.json')
+    was, os.environ['SELFCHECK_RECORD'] = os.environ.get('SELFCHECK_RECORD', ''), record
+    for code, off in (('check', False), ('selfcheck', True), ('selfcheck', False)):
+        box.write(box.bridge, dict(kept, error={'at': int(NOW) - 30, 'code': code, 'detail': 'why'}))
+        box.write(record, {'off': {'access': {'since': 1}} if off else {}})
+        said = box.report()
+        check('the last sign-in not checked (%s), the self-check has the sign-in %s: %s' % (
+              code, 'off' if off else 'on', 'said as off, for as long as it is' if off else 'the sign-in said' if code == 'check'
+              else 'nothing of it said any more'), (bool(said['bridge']['error']), said['selfcheck']),
+              (code == 'check', 'off' if off else None))
+    os.environ['SELFCHECK_RECORD'] = was
+    box.write(box.bridge, kept)
+    del box.asked[1:]
     check('today\'s counts; refused now, the address whose time is up left out', (got['counts'], [x['shown'] for x in got['locked']]),
           ({'signins': 3, 'refused': 7, 'blocked': 12, 'locked': 1}, ['198.51.100.50']))
     check('the last events', [e['user'] for e in got['recent']], ['alice'])

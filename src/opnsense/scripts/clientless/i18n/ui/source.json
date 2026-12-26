@@ -69,6 +69,7 @@
  "Sign-ins",
  "Sign-ins today",
  "Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. Switched off until a later check passes: %2$s. The rest of %1$s works.",
+ "Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. Switching this off, or on again, is not done yet and is tried every hour: %2$s. The system log says why.",
  "System: Firmware: Plugins, os-caddy",
  "System: Services",
  "System: Trust certificate",
@@ -104,6 +105,7 @@
  "not reached",
  "not running",
  "not set",
+ "not yet switched off, or on again, by the self-check: something it relies on in OPNsense changed. It is tried every hour, and at the next boot or update; until then it may be as it was.",
  "off",
  "os-caddy has no DNS provider.",
  "os-caddy has no DNS provider: set one in Services: Caddy: General Settings, or choose another certificate.",
@@ -120,5 +122,6 @@
  "site in place",
  "site in place, not as the settings give it now: Apply writes it again",
  "site in place, not read by Caddy yet",
+ "switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.",
  "until %s"
 ]

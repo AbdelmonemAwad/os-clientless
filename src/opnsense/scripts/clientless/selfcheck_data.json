@@ -31,7 +31,7 @@
   },
   {
    "entry": "/usr/local/opnsense/service/conf/actions.d/actions_caddy.conf",
-   "part": "access",
+   "part": null,
    "section": "files"
   },
   {
@@ -186,7 +186,7 @@
   },
   {
    "entry": "caddy reload",
-   "part": "access",
+   "part": null,
    "section": "configd"
   }
  ],

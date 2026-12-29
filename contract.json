@@ -17,6 +17,7 @@
     "/usr/local/etc/caddy/caddy.d",
     "/usr/local/etc/caddy/certificates",
     "/usr/local/sbin/configctl",
+    "/var/db/caddy/config/caddy/autosave.json",
     "/var/lib/php/cache",
     "/var/run/caddy/caddy.pid"
   ],

@@ -18,7 +18,7 @@
  *
  * What is checked: the four cards before a reading and for each state - os-caddy not installed, off, not
  * running, running with the site in place, refused by Caddy with Caddy's words, refused for a setting,
- * not yet written, not read by Caddy; Guacamole reached, not reached with why, not set, not asked while
+ * not yet written, not read by Caddy, not started with by Caddy; Guacamole reached, not reached with why, not set, not asked while
  * off; today's sign-ins with the bridge running or not; today's refusals and the addresses refused now -
  * the lines under them: the address users open, the WAN rule and Guacamole's trust in REMOTE_USER - both
  * explanations, behind full help - the web GUI on Caddy's ports, a password alone, os-caddy's
@@ -26,7 +26,8 @@
  * sign-ins, each with what came of it, the addresses refused now, and why none is listed - off first - and
  * the Sign-ins tab's line and full help switch; every value written as text, so
  * markup in one is shown and never run; an answer that cannot be read; Apply, saved first, then the
- * site, os-caddy and the bridge, the cards drawn from its answer and read again a moment after.
+ * site, os-caddy and the bridge, the cards drawn from its answer and read again a moment after, and an Apply
+ * that got no answer, never drawn as one that is off.
  *
  *   node tools/test-page.js
  */
@@ -88,7 +89,7 @@ class Node {
     get text() {
         if (this.raw !== null) {
             /* a textarea's content is text, markup and all, as a browser parses it */
-            return unescape(this.tag === 'textarea' ? this.raw : this.raw.replace(/<[^>]*>/g, ''));
+            return unescape(this.tag === 'textarea' ? this.raw : this.raw.split(/<[^>]*>/).join(''));
         }
         return this.children.map(c => (typeof c === 'string' ? c : c.text)).join('');
     }
@@ -405,6 +406,14 @@ const caddy = {
     'no site yet': [{}, {state: null, error: null, detail: '', there: false}, ['warn', 'running', 'no site yet: Apply writes it']],
     'not read by Caddy': [{}, {state: 'unchecked', error: null, detail: 'no caddy', there: true},
         ['warn', 'running', 'site in place, not read by Caddy yet']],
+    'Caddy without it, its reload refused': [{}, {state: 'unchanged', error: null, detail: '', there: true, current: true, taken: false},
+        ['warn', 'running', 'site in place, not read by Caddy yet']],
+    'Caddy started with it': [{}, {state: 'unchanged', error: null, detail: '', there: true, current: true, taken: true},
+        ['ok', 'running', 'site in place']],
+    'not known whether it did': [{}, {state: 'unchanged', error: null, detail: '', there: true, current: true, taken: null},
+        ['ok', 'running', 'site in place']],
+    'a certificate renewed since, not read either': [{}, {state: 'written', error: null, detail: '', there: true, current: false, taken: false},
+        ['warn', 'running', 'site in place, not as the settings give it now: Apply writes it again']],
     'a certificate renewed since': [{}, {state: 'written', error: null, detail: '', there: true, current: false},
         ['warn', 'running', 'site in place, not as the settings give it now: Apply writes it again']],
     'refused, and so not current': [{}, {state: 'refused', error: 'invalid', detail: 'Error: x', there: true, current: false},
@@ -519,6 +528,12 @@ check('Apply: the cards drawn from its answer, read again 3 s after, the button 
 asked.length = 0;
 timers[timers.length - 1][0]();
 check('the read 3 s after Apply: the status', asked, [['GET', STATUS, {}]]);
+/* what OPNsense's ajaxCall hands over where the server gave no JSON: jQuery's own request, state() among its functions */
+answers['/api/clientless/service/reconfigure'] = {readyState: 4, status: 504, responseText: '', state: () => 'rejected'};
+element('applyAct').handlers.click.call({tagName: 'BUTTON', node: element('applyAct')});
+check('an Apply that got no answer: its status could not be read - not four cards of a plugin that is off -, read again after',
+    [cards().map(c => [c.cls, c.key, c.value]), timers.length, element('applyAct').props.disabled],
+    [[['bad', 'Clientless Access', 'Its status could not be read.']], 2, false]);
 
 /* the markup and the script in step: every element the script reaches is on the page - the Apply button
    and its spinner are base_form's, made from apply_btn_id and the form's id */

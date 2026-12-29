@@ -20,7 +20,8 @@ today's; yesterday's counts not today's; off - Guacamole not asked; Settings inc
 installed; the web GUI on Caddy's HTTPS port, or on its HTTP port by itself or by its redirect, and not;
 port 443 left out of the address; Guacamole asked for real over HTTP on the loopback - an answer of any
 kind is reached, a port that refuses or TLS to a plain server is not, with why; whether the site in
-place is still what config.xml gives, and nothing said of it while off; the bridge's pidfile
+place is still what config.xml gives, and whether Caddy has started with it, nothing said of either while off;
+the bridge's pidfile
 believed only for the bridge's own process; status.py run, JSON whatever it can read.
 
     python3 tools/test-status.py"""
@@ -38,6 +39,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.dont_write_bytecode = True
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
 import settings                                                          # noqa: E402
 import status                                                            # noqa: E402
@@ -69,6 +71,7 @@ class Box:
         self.up = True
         self.caddy = True
         self.answer = {'reached': True, 'code': 200, 'error': None}
+        self.took = True
         self.edit()
 
     def edit(self, change=None):
@@ -89,7 +92,7 @@ class Box:
                                 key=os.path.join(self.tmp, 'os-clientless.key'))
         return status.report(config=self.config, bridge_status=self.bridge, site_result=self.site, site_file=self.conf_file,
                              alive=lambda: self.up, caddy_alive=lambda: self.caddy, ask=self.ask, installed=installed, now=NOW,
-                             files=files)
+                             files=files, took=lambda given: self.took if given is files else 'not its files')
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -137,6 +140,22 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(box.conf_file, 'w') as handle:
         handle.write(caddysite.text(settings.read(box.config, certificates=True))[0])
     check('the site in place what config.xml gives: current', box.report()['site']['current'], True)
+    said = {}
+    for what, took, running, edit in (
+            ('Caddy started with it', True, True, None), ('Caddy runs without it', False, True, None),
+            ('it cannot be said', None, True, None), ('Caddy not running', False, False, None),
+            ('os-caddy off', False, True, lambda t: t.replace('<enabled>1</enabled>\n        <HttpPort/>',
+                                                              '<enabled>0</enabled>\n        <HttpPort/>')),
+            ('off', False, True, lambda t: t.replace('<enabled>1</enabled>\n        <domain>',
+                                                     '<enabled>0</enabled>\n        <domain>'))):
+        box.took, box.caddy = took, running
+        box.edit(edit)
+        said[what] = box.report()['site']['taken']
+    box.took, box.caddy = True, True
+    box.edit()
+    check('whether Caddy has started with the site in place: said while both are on and Caddy runs, and only then', said,
+          {'Caddy started with it': True, 'Caddy runs without it': False, 'it cannot be said': None, 'Caddy not running': None,
+           'os-caddy off': None, 'off': None})
     check('the servers with their kinds, the group by name, a one-time password, ACME',
           (got['servers'], got['group'], got['otp'], got['tls']),
           ([{'name': 'Local TOTP', 'type': 'totp'}, {'name': 'Directory TOTP', 'type': 'ldap-totp'}], 'remote', True, 'acme'))

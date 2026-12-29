@@ -76,7 +76,10 @@ by default:
   on os-caddy's Caddyfile, its scratch files in a directory of their own, removed after). A site Caddy
   refuses is never left: what was there is put back and Caddy's own words are shown - unless Caddy
   refuses its configuration without this site too, which is os-caddy's to put right and is said. Then
-  os-caddy's own reload, its configd action, only where the site changed and Caddy runs. While off, the
+  os-caddy's own reload, its configd action, where Caddy runs and the site changed, or Caddy has not
+  started with it since it was written. `caddy validate` does not look at the ports, so a reload can still
+  be refused - for one the web GUI holds, say - and Caddy goes on with what it had: the Caddy card then
+  says that Caddy has not read the site yet, and once the port is free Apply asks again. While off, the
   site is taken away the same way;
 - **the bridge** - `bridge.py`, a small Python program under daemon(8), the firewall's service
   `clientless`, started at boot while on. It answers on a Unix socket in `/var/run/os-clientless`, which
@@ -137,12 +140,16 @@ by default:
   asked for at once are checked once; four checks run at a time, one at a time from each address. So
   wrong passwords from enough addresses at once keep the four checks busy, two seconds each, and a new
   sign-in then waits up to 15 seconds and is told to try again (503), while those remembered go on. A
-  directory server that does not answer is a refusal to OPNsense's factory, and is counted as one: while
+  sign-in that cannot be checked at all - PHP being replaced by an update, the self-check having switched
+  the sign-in off - is a 503 too and counts against nobody; the system log says why once a minute, with how
+  many there were since. A directory server that does not answer is a refusal to OPNsense's factory, and is
+  counted as one: while
   an LDAP or RADIUS server is down, an address is refused once its failed sign-ins are spent. This limit is the gate's
   only one: OPNsense's Login Protection blocks an address on SSH's port and the web GUI's
   (`filter.lib.inc`), never on os-caddy's;
 - **the page** - four cards: Caddy (installed, on, running, and the site as the last Apply left it, with
-  why where it is not in place), Guacamole (asked once from the firewall at its address, while on - any
+  why where it is not in place, and whether Caddy has read it - told by the copy Caddy keeps of the
+  configuration it runs), Guacamole (asked once from the firewall at its address, while on - any
   answer is its host reached), today's sign-ins with the bridge running, and today's refusals with the
   addresses refused now. Under them: the address users open, that only a rule of the owner's own on WAN
   lets it in, that Guacamole must take connections from the firewall only, and - where it is so - that
@@ -201,7 +208,7 @@ the servers, the group, and the certificate; the allowed networks where users co
 
 ## What it does not do
 
-- **no Guacamole on the firewall** - Guacamole runs on another host (phase 0's settled point): it is
+- **no Guacamole on the firewall** - Guacamole runs on another host: it is
   neither in OPNsense's package catalogue nor in what OPNsense builds, and FreeBSD's ports would bring
   Java, Tomcat and FreeRDP onto the firewall;
 - **no connections here** - which RDP, SSH or VNC connection a user gets is Guacamole's, in the extension
@@ -212,21 +219,20 @@ the servers, the group, and the certificate; the allowed networks where users co
 - **no form of its own** - the browser's sign-in prompt asks, as a Basic challenge does;
 - **no rule, no port moved** - no firewall rule is added, and neither the web GUI's port nor os-caddy's is
   changed;
-- **no L2TP** - the plan's item names it, and no L2TP or PPTP plugin exists in OPNsense 26.7; IPsec and
+- **no L2TP** - no L2TP or PPTP plugin exists in OPNsense 26.7; IPsec and
   WireGuard remain OPNsense's own remote access;
 - **nothing in hardware** - a browser's connection ends on the firewall, at Caddy, and Caddy's to
   Guacamole starts there; os-xgs-npu's drivers, by their source, take no connection whose other end is
-  the firewall's own address (phase 0's reading; not measured yet). Guacamole's own connections to inside
+  the firewall's own address (the first reading; not measured yet). Guacamole's own connections to inside
   hosts cross the firewall only where they are in another network, as any forwarded connection.
 
 ## Not yet, and why
 
 - **an RDP session** - the real Guacamole's SSH session ran (below); no RDP host of the lab answered on
-  port 3389 from Guacamole's host when it ran, so no RDP session has run through the site yet, and so
-  not the plan's acceptance in full;
+  port 3389 from Guacamole's host when it ran, so no RDP session has run through the site yet;
 - **the real Guacamole from the XGS 136** - the lab's Guacamole host takes connections from the second
   XGS 3300's address only, so the 136 ran against the stand-in;
-- **Guacamole in a FreeBSD jail on the appliance** - phase 0's measurement of one RDP session's cost on
+- **Guacamole in a FreeBSD jail on the appliance** - the first measurement of one RDP session's cost on
   the host's processor. It brings FreeBSD's packages (Java, Tomcat, guacamole-server, FreeRDP) onto the
   appliance, whose FreeBSD repositories are not enabled, and waits on a decision to do so;
 - **ACME, either kind** - no lab name is public, so neither Caddy's own challenges nor os-caddy's DNS
@@ -234,8 +240,6 @@ the servers, the group, and the certificate; the allowed networks where users co
   or a DNS provider's key. The lab served the name with a lab authority's certificate;
 - **a plain OPNsense** - the installation and removal on an OPNsense without os-xgs-npu: the lab's
   virtual machine for it was not running;
-- **the page in a browser** - not opened yet, in either theme or language: its data was read through
-  the scripts the page's API calls (below);
 - **an update from the buttons of XGS: Updates** - os-xgs-npu lists this plugin on its *Plugins* tab
   since 0.2.0-alpha.2. The update to 1.0.2 ran on the second XGS 3300 on 2026-12-21 through the tab's own
   runner, `plugins.py update os-clientless`, called from a shell
@@ -290,7 +294,7 @@ reaches it:
 **Second XGS 3300, 2026-11-22 17:45-18:19 UTC**, with the page tidied since the run above - its
 explanations behind full help - and each fix below as it came, the same stand-in, over https too:
 
-- **phase 0's reading** - no package of Guacamole, Tomcat, FreeRDP or OpenJDK in the enabled
+- **the first reading** - no package of Guacamole, Tomcat, FreeRDP or OpenJDK in the enabled
   repositories; os-caddy 2.2.3, os-caddy-devel 2.2.3 and caddy-custom 2.11.9 in OPNsense's;
 - **as on the 136** - the installation (8 s), seven wrong settings, the sign-ins (a new one 200 in
   0.31-0.33 s), the refusals (2.06-2.07 s), the guessing from the PC, a refused address, the one-time
@@ -360,7 +364,7 @@ installed os-caddy, kept by a removal while os-caddy stays:
 **XGS 136, 2026-11-30 15:14-15:28 UTC**, with the code of the run above, the stand-in again, os-caddy
 2.2.4 and caddy-custom 2.11.9.1:
 
-- **phase 0's reading** - only OPNsense's repository enabled; no package of Guacamole, Tomcat, FreeRDP or
+- **the first reading** - only OPNsense's repository enabled; no package of Guacamole, Tomcat, FreeRDP or
   OpenJDK; os-caddy 2.2.4 and caddy-custom 2.11.9.1 in it;
 - **installation** - the earlier one removed with its own `uninstall.sh` and os-caddy in System:
   Firmware: Plugins; then `install.sh`: 10 s, os-caddy installed and the record written, 25 of 25 files,
@@ -409,13 +413,28 @@ the self-update's answer with no release, which ran away from an appliance, belo
   processor time, against 1.2 ms and 0.37 ms before the change; on the 3300, 1.4 ms and 0.43-0.47 ms,
   against 1.4 ms and 0.47 ms.
 
+**XGS 136, 2026-12-29 02:08-02:13 UTC**, OPNsense 26.7.11 with os-caddy 2.2.5, 1.0.4 and then what came
+since, from the page in a browser, with another program on Caddy's HTTPS port while Clientless Access was
+turned on:
+
+- **a reload Caddy refused** (`bind: address already in use`) - 1.0.4 showed the site in place, in green,
+  and once the port was free its Apply asked nothing: no listener, no answer, until os-caddy's own Apply.
+  What came since says *site in place, not read by Caddy yet*, in amber, and its next Apply had Caddy
+  listening and a sign-in without credentials answered 401; two more Applies asked for no reload;
+- **sign-ins that cannot be checked** - 60 of them, each 503: 60 lines in the system log with 1.0.4, 1 since,
+  and the next line after a minute naming the 59 others.
+
+The page with that code was opened on the second XGS 3300 on 2026-12-28 too, in English and in Arabic, each
+tab of it: no error in the browser's console and no request that failed.
+
 ### Away from an appliance
 
 The checks, run under Python 3.14, PHP 8.5 and node 24 and 26 on the branch of the first release - first
 on 2026-11-20, last on 2026-11-30 at its tip - and since then by the checks workflow at every change; the
-counts below are those of main's checks at 1.0.3 (2026-12-22):
+counts below are those of main's checks at 1.0.3 (2026-12-22), and the bridge's, the site's, the
+status's and the page's those of 2026-12-27:
 
-- **the bridge** - `tools/test-bridge.py`, 121 checks: Basic credentials read, and every kind that
+- **the bridge** - `tools/test-bridge.py`, 125 checks: Basic credentials read, and every kind that
   cannot be; an address as a source, IPv6 by its /64; a sign-in checked once and remembered by its user
   name, password and address - "Basic" however it is written - until unused for the idle minutes or
   older than the lifetime; forgotten when its user changes in config.xml - a new password, disabled, out
@@ -427,21 +446,22 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
   its failures with its Retry-After and said in the audit log, counted from nothing once its time is
   up, a sign-in clearing its own user's failures and nobody else's, one remembered going on; the same
   new credentials asked at once checked once; one check at a time from an address and four in all; a
-  check that fails never a refusal counted; the status; over its Unix socket, `REMOTE_USER` answered and
+  check that fails never a refusal counted, and 300 of them in 30 seconds one line in the system log; the
+  status; over its Unix socket, `REMOTE_USER` answered and
   never read from the request, an `X-Forwarded-For` of the request's own never taken for the address,
   two `Authorization` headers refused, the socket and its directory opened to the user os-caddy runs
   Caddy as and following a change of it; the credentials on the check's standard input;
-- **the site** - `tools/test-site.py`, 66 checks: the site in full for each kind of certificate,
+- **the site** - `tools/test-site.py`, 70 checks: the site in full for each kind of certificate,
   nothing written where it cannot be, text that would break out of the site refused, Apply - validated,
   put back when Caddy refuses it, kept when Caddy refuses its own configuration, reloaded only where it
-  changed and Caddy runs, the certificate's files and modes, an open session kept at a reload for the
-  sign-in's lifetime; os-caddy's start and reload - a certificate
+  changed or Caddy has not started with it, and Caddy runs, the certificate's files and modes, an open
+  session kept at a reload for the sign-in's lifetime; os-caddy's start and reload - a certificate
   renewed in place and os-caddy's DNS key written again, no reload asked, the files Caddy's user's, the
   bridge's socket opened to Caddy's user before Caddy starts; the names and addresses taken and refused,
   one table with the model's; the model's XML and the form in step with the scripts; what the help and
   this README say of what the code does;
-- **the page's status** - `tools/test-status.py`, 32 checks: os-caddy, the site and whether it is still
-  what config.xml gives, the address users open, today's counts, the ports the web GUI holds in each
+- **the page's status** - `tools/test-status.py`, 33 checks: os-caddy, the site and whether it is still
+  what config.xml gives and Caddy has read it, the address users open, today's counts, the ports the web GUI holds in each
   case, Guacamole asked for real on the loopback; the sign-in switched off by the self-check;
 - **OPNsense's side** - `tools/test-auth.php`, 33 checks: the authentication service as the factory
   finds it, its servers with and without a one-time password, its group; `authcheck.php`'s answers and
@@ -453,7 +473,7 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
 - **the model** - `tools/test-model.php`, 19 checks; **the page's API and the hook** -
   `tools/test-mvc.php`, 16 checks: Apply's order, the site, os-caddy's reload, the bridge; the bridge
   at boot, the site at os-caddy's every start and reload; **the page's script** - `tools/test-page.js`,
-  40 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 59
+  41 checks, under node with a stand-in jQuery; **the installation** - `tools/test-install.py`, 59
   checks, in a temporary root: every file laid down with its mode and taken away, os-caddy installed
   where its version marker is not and never removed - os-caddy-devel left as it is - each removal saying
   when install.sh installed it, that record kept while os-caddy stays, through a removal, the package's
@@ -461,6 +481,9 @@ counts below are those of main's checks at 1.0.3 (2026-12-22):
   stays, the site taken away and os-caddy reloaded at a removal once the
   hook is gone, the package refused without os-caddy; **the self-update** - `tools/test-self-update.py`, 67 checks, as
   os-blocklists has it, and a repository with no release said as none, not as a failure;
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
 - **the self-check** - `tools/test-selfcheck.py`, 20 checks: the sign-in's part passing where OPNsense's
   sign-in refuses a user that does not exist, and failing where it lets one through, answers oddly or
   cannot be asked; no answer, and nothing switched, where it could not decide for want of time, memory or
@@ -488,7 +511,7 @@ It checks the PHP with `php -l` and the Python with `py_compile` before anything
 os-caddy from OPNsense's repository where it is not, copies `src/` onto `/usr/local`, puts the page in the
 menu (`place-menu.sh`: XGS with os-xgs-npu, VPN without), writes the site as the settings have it - none
 while off - and stops the bridge, or starts it again where it is on. Safe to run again: the settings in
-config.xml are kept.
+config.xml are kept, and where the disk has no room for the new files, the ones before stay as they were.
 
 `sh install/uninstall.sh` stops the bridge, takes the site away and reloads os-caddy, and removes the
 plugin's files, its menu entry and what it last did. The settings stay in config.xml, and os-caddy stays
@@ -541,7 +564,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-clientless/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
 behaves with real traffic.
 

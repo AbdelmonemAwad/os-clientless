@@ -145,7 +145,9 @@
             if (s.current === false) {
                 return ['warn', plain("{{ lang._('site in place, not as the settings give it now: Apply writes it again') }}")];
             }
-            if (s.state === 'unchecked') {
+            /* Caddy could not be asked about it, or has started no configuration since it was written: it refused
+               the reload - a port the site needs held by another program - and goes on with what it had */
+            if (s.state === 'unchecked' || s.taken === false) {
                 return ['warn', plain("{{ lang._('site in place, not read by Caddy yet') }}")];
             }
             return ['ok', plain("{{ lang._('site in place') }}")];
@@ -154,7 +156,8 @@
         function draw(d) {
             const $cards = $('#cl-cards').empty();
             say_held('#cl-held', "{{ lang._('Sign-in') }}", d && d.selfcheck);
-            if (!d || !d.state || d.state === 'unreadable') {
+            /* a call that failed hands over the request itself, whose state is a function */
+            if (!d || typeof d.state !== 'string' || !d.state || d.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-desktop', "{{ lang._('Clientless Access') }}", "{{ lang._('Its status could not be read.') }}",
                     d && d.error ? d.error.message : ''));
                 $.each(LINES, function (i, id) {

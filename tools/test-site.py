@@ -21,7 +21,9 @@ provider with its resolvers and delay, a certificate from System: Trust with its
 Guacamole; no path; nothing written where it cannot be - off, Settings incomplete, an address with ACME,
 no DNS provider, a provider or key that is not one word, no certificate, one without its key; text
 that would break out of the site refused, never written; Apply: os-caddy not installed, off, written
-and validated, unchanged, reloaded only while os-caddy is on and running, refused by Caddy and put back,
+and validated, unchanged, reloaded only while os-caddy is on and running, asked again unchanged where
+Caddy has not started with it since it was written - told by the copy Caddy keeps of what it runs - ,
+refused by Caddy and put back,
 os-caddy's own configuration refused and the site kept, Caddy not there to ask, taken away when off, the
 certificate's files and their modes, a write that fails; os-caddy's start and reload (sync): a
 certificate renewed in place in System: Trust and os-caddy's DNS key changed written again, no reload
@@ -213,6 +215,19 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the site\'s file: 0640', stat.S_IMODE(os.stat(made.paths['site']).st_mode), 0o640)
     result, caddy = run(conf, made)
     check('the same again: unchanged, Caddy not asked, no reload', (short(result), caddy.calls), (('unchanged', False, None), 0))
+    caddy_off = conf_of(tmp, lambda t: t.replace('<enabled>1</enabled>\n        <HttpPort/>', '<enabled>0</enabled>\n        <HttpPort/>'))
+    got = {}
+    for what, given, up, has in (
+            ('Caddy refused the reload it was written for', conf, True, False), ('Caddy started with it', conf, True, True),
+            ('it cannot be said', conf, True, None), ('Caddy not running', conf, False, False),
+            ('os-caddy off', caddy_off, True, False)):
+        got[what] = short(caddysite.apply(conf=given, files=made, check=Caddy(), running=lambda: up, installed=True,
+                                          took=lambda files: has))
+    check('the same again, Caddy without it since it was written: os-caddy\'s reload asked again - only while it is on and '
+          'running, and only where that is known', got,
+          {'Caddy refused the reload it was written for': ('unchanged', True, None), 'Caddy started with it': ('unchanged', False, None),
+           'it cannot be said': ('unchanged', False, None), 'Caddy not running': ('unchanged', False, None),
+           'os-caddy off': ('unchanged', False, None)})
     other = conf_of(tmp, lambda t: t.replace('<networks>198.51.100.0/24,2001:db8:1::/48,203.0.113.7</networks>', '<networks/>'))
     result, caddy = run(other, made, up=False)
     check('changed while Caddy is not running: written, no reload - Caddy reads it when it starts', short(result), ('written', False, None))
@@ -243,6 +258,47 @@ with tempfile.TemporaryDirectory() as tmp:
     result, caddy = run(conf, made, installed=False)
     check('os-caddy not installed: nothing written, a site left behind taken away', (short(result), made.now()),
           (('no-caddy', False, None), {'site': None, 'cert': None, 'key': None}))
+
+with tempfile.TemporaryDirectory() as tmp:
+    made = files(tmp)
+    runs, pid = os.path.join(tmp, 'autosave.json'), os.path.join(tmp, 'caddy.pid')
+
+    def at(path, seconds):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'a'):
+            pass
+        os.utime(path, (seconds, seconds))
+
+    def has():
+        return caddysite.taken(made, runs=runs, pidfile=pid, now=lambda: 5000)
+
+    got = [has()]
+    at(made.paths['site'], 2000)
+    at(pid, 1000)
+    got.append(has())
+    at(runs, 1500)
+    got.append(has())
+    at(runs, 2000)
+    got.append(has())
+    at(runs, 2500)
+    got.append(has())
+    at(made.paths['key'], 3000)
+    got.append(has())
+    at(runs, 3001)
+    got.append(has())
+    check('whether Caddy started with the site - by the time of the copy it keeps of what it runs: no site and no copy, '
+          'not said; an older copy, no; as old or newer, yes; a key written since, no; started again, yes', got,
+          [None, None, False, True, True, False, True])
+    at(pid, 4000)
+    got = [has()]
+    os.unlink(pid)
+    got.append(has())
+    at(pid, 1000)
+    at(made.paths['site'], 6000)
+    at(runs, 4500)
+    got.append(has())
+    check('a copy from before this Caddy started - it is told to keep none -, no Caddy, a site from a time still to come: not said',
+          got, [None, None, None])
 
 with tempfile.TemporaryDirectory() as tmp:
     made = files(tmp)
@@ -295,6 +351,9 @@ with tempfile.TemporaryDirectory() as tmp:
     result, caddy = sync(renewed, made)
     check('the next start or reload, nothing changed: unchanged, Caddy not asked', (short(result), caddy.calls),
           (('unchanged', False, None), 0))
+    result = caddysite.sync(follows=lambda user: None, conf=renewed, files=made, check=Caddy(), running=lambda: True,
+                            installed=True, took=lambda files: False)
+    check('and with Caddy still without it: no reload asked from inside os-caddy\'s own', short(result), ('unchanged', False, None))
     dns = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('<DisableSuperuser>1</DisableSuperuser>', ''))
     sync(dns, made)
     rotated = conf_of(tmp, lambda t: t.replace('<tls>acme</tls>', '<tls>dns</tls>').replace('<DisableSuperuser>1</DisableSuperuser>', '')

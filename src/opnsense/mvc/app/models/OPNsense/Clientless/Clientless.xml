@@ -31,27 +31,27 @@
                 <IpAllowed>Y</IpAllowed>
                 <ValidationMessage>A name, such as remote.example.com, or an IP address.</ValidationMessage>
             </domain>
-            <!-- Guacamole's address on its own host (settled point 2: Guacamole on another host); read
+            <!-- Guacamole's address, on a host of its own; read
                  by OPNsense\Clientless\Address, as settings.py reads it. -->
             <guacamole type="TextField">
                 <Required>N</Required>
             </guacamole>
-            <!-- OPNsense's authentication servers a sign-in may use, in their order (settled point 3:
-                 the bridge to OPNsense's servers) -->
+            <!-- OPNsense's authentication servers a sign-in may use, in their order (the
+                 bridge to OPNsense's servers) -->
             <servers type="AuthenticationServerField">
                 <Required>N</Required>
                 <Multiple>Y</Multiple>
             </servers>
-            <!-- Settled point 8: a server that asks for a one-time password, required by default -->
+            <!-- A server that asks for a one-time password, required by default -->
             <otp type="BooleanField">
                 <Required>Y</Required>
                 <Default>1</Default>
             </otp>
-            <!-- Settled point 7: members of one OPNsense group, and nobody else -->
+            <!-- Members of one OPNsense group, and nobody else -->
             <group type="AuthGroupField">
                 <Required>N</Required>
             </group>
-            <!-- Settled point 8: where known networks exist, requests from elsewhere dropped, as an
+            <!-- Where known networks exist, requests from elsewhere dropped, as an
                  os-caddy access list drops them -->
             <networks type="NetworkField">
                 <Required>N</Required>
@@ -59,7 +59,7 @@
                 <WildcardEnabled>N</WildcardEnabled>
                 <ValidationMessage>Networks or addresses, such as 198.51.100.0/24 or 2001:db8::/48.</ValidationMessage>
             </networks>
-            <!-- Settled point 6: ACME, by Caddy's own challenges or by os-caddy's DNS provider, or a
+            <!-- ACME, by Caddy's own challenges or by os-caddy's DNS provider, or a
                  certificate from System: Trust -->
             <tls type="OptionField">
                 <Required>Y</Required>
@@ -74,7 +74,7 @@
                 <Required>N</Required>
                 <BlankDesc>None</BlankDesc>
             </certificate>
-            <!-- Settled point 8: the bridge's own limit, per address -->
+            <!-- The bridge's own limit, per address -->
             <failures type="IntegerField">
                 <Required>Y</Required>
                 <Default>5</Default>

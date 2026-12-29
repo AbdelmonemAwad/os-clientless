@@ -14,6 +14,27 @@ needs os-caddy.
 Plugin Changelog
 ================
 
+1.0.5
+
+* With another program on Caddy's HTTPS port, as OPNsense's web
+  interface is by default, Caddy refuses the site and goes on without
+  it. The page showed "site in place" in green, and once the port was
+  free Apply asked nothing: the site stayed away until os-caddy's own
+  Apply. The card says "site in place, not read by Caddy yet" now, in
+  amber, and Apply asks again
+* The same is said of a certificate renewed in System: Trust that Caddy
+  has not read
+* While sign-ins cannot be checked, as during an update of OPNsense,
+  each one wrote an error into the system log. It is one line a minute
+  now, with how many there were since
+* An Apply without an answer says that the status could not be read. It
+  showed the plugin as off and Caddy as not installed for three seconds
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
+
 1.0.4
 
 * A sign-in that could not be decided, as when an authentication server

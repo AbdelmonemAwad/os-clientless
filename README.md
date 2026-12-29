@@ -32,9 +32,12 @@
 
 The members of one OPNsense group signed in to Apache Guacamole, on a host of its own, from a browser with nothing to install - by the firewall's own authentication servers, a one-time password required by default, behind os-caddy.
 
-> **1.0.3, the latest release (2026-12-22).** Its first part is here since 1.0.0, the first release
+> **1.0.5, the latest (2026-12-29):** Apply asks Caddy again for a site it refused, and the page says when
+> Caddy has not read it ([its
+> notes](https://github.com/AbdelmonemAwad/os-clientless/releases/tag/v1.0.5)). Its first part is here since
+> 1.0.0, the first release
 > (2026-12-02): the one piece the existing way of doing this lacked - Guacamole on another host behind
-> os-caddy was there; signing in with the firewall's own users was not. Off by default. 1.0.1 to 1.0.3
+> os-caddy was there; signing in with the firewall's own users was not. Off by default. 1.0.1 to 1.0.4
 > changed its self-check, its source headers and its comments, as each release's notes say. Before 1.0.0
 > it ran on two appliances with OPNsense 26.7.9_1: on the XGS 136 (2026-11-21) and the second XGS 3300
 > (2026-11-22) against a stand-in for Guacamole, and on that 3300 against a real Guacamole 1.6.0, an SSH

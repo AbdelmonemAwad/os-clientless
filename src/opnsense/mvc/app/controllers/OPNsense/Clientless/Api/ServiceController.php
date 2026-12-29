@@ -41,7 +41,8 @@ class ServiceController extends ApiControllerBase
     /**
      * The settings saved put into the firewall, in this order: the site written for os-caddy - or taken
      * away while off - and kept only once Caddy has read it; os-caddy's own reload, its configd action,
-     * where the site changed and os-caddy runs; then the bridge - on, asked to read its settings again,
+     * where os-caddy runs and the site changed or Caddy has not started with it yet - whether it does now
+     * is in the status read last; then the bridge - on, asked to read its settings again,
      * or started; off, stopped. Then what the page shows, with what the site's Apply did.
      */
     public function reconfigureAction()

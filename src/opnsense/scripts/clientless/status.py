@@ -12,7 +12,8 @@
 #
 """What the page shows, as one JSON object: whether Clientless Access is on and its bridge running; what
 os-caddy is doing - installed, on, running - and whether the site is in place as the last Apply left it,
-and still what config.xml gives (a certificate renewed in System: Trust changes what it gives);
+still what config.xml gives (a certificate renewed in System: Trust changes what it gives), and read by
+Caddy since it was written;
 whether Guacamole answers this firewall; today's sign-ins and refusals, the addresses refused now and the
 last events; the address users open; and whether the web GUI holds a port Caddy needs.
 
@@ -96,7 +97,8 @@ def unchecked(last):
 
 
 def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESULT, site_file=settings.SITE,
-           alive=running, caddy_alive=caddysite.caddy_running, ask=probe, installed=None, now=None, files=None):
+           alive=running, caddy_alive=caddysite.caddy_running, ask=probe, installed=None, now=None, files=None,
+           took=caddysite.taken):
     now = time.time() if now is None else now
     # with the certificate chosen, to say whether the site in place is still what config.xml gives
     conf = settings.read(config, certificates=True)
@@ -113,6 +115,7 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
     else:
         state = 'on'
     caddy = conf['caddy']
+    caddy_up = bool(installed and caddy_alive())
     https, http = caddy['https_port'], caddy['http_port']
     gui = conf['webgui']
     address = None
@@ -134,7 +137,7 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
             'users': last.get('users') or [], 'error': unchecked(last), 'at': last.get('at'),
         },
         'caddy': {
-            'installed': bool(installed), 'enabled': bool(caddy['enabled']), 'running': bool(installed and caddy_alive()),
+            'installed': bool(installed), 'enabled': bool(caddy['enabled']), 'running': caddy_up,
             'https_port': https, 'http_port': http, 'user': caddy['user'], 'auto_https': caddy['auto_https'],
         },
         'site': {
@@ -143,6 +146,8 @@ def report(config=None, bridge_status=bridge.STATUS, site_result=caddysite.RESUL
             # False once what the site copies changed after it was written - a certificate renewed in
             # System: Trust, os-caddy's DNS key - and os-caddy has not started or reloaded since
             'current': caddysite.current(conf, files) if installed and conf['enabled'] else None,
+            # False while Caddy runs without it: the reload it was written for refused, or still to come
+            'taken': took(files) if caddy_up and caddy['enabled'] and conf['enabled'] else None,
         },
         'guacamole': guac,
         'counts': {

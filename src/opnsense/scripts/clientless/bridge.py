@@ -115,6 +115,7 @@ RECENT = 20             # events kept for the page
 CONFIG_EVERY = 2.0      # seconds before a config.xml that changed and could not be read is read again
 STATUS_EVERY = 30.0     # seconds between two writes of the status when nothing happened
 STATUS_KEEP = 1.0       # seconds between two writes of the status at least
+UNCHECKED_EVERY = 60.0  # seconds between two lines of the system log that sign-ins cannot be checked, for one reason
 BUSY = 'The sign-in could not be checked now: try again.\n'
 
 _log_lock = threading.Lock()
@@ -283,6 +284,7 @@ class Gate:
         self.dirty = True
         self.written = None
         self.error = None
+        self.unchecked = {}                             # why -> [monotonic time of its last line, sign-ins since]
         self.load()
 
     # --- the settings --------------------------------------------------------------------------------
@@ -482,7 +484,11 @@ class Gate:
                         self.error = {'at': int(self.clock()), 'detail': detail,
                                       'code': 'selfcheck' if isinstance(exc, SwitchedOff) else 'check'}
                         self._event('error', user, shown, 'check')
-                    log('the sign-in of %s from %s could not be checked: %s' % (user, shown, detail), error=True)
+                        unsaid = self._unsaid(detail)
+                    if unsaid is not None:
+                        log('the sign-in of %s from %s could not be checked: %s%s' % (
+                            user, shown, detail, ' (and %d more since the last such line)' % unsaid if unsaid else ''),
+                            error=True)
                     return busy()
                 finally:
                     self.slots.release()
@@ -530,6 +536,21 @@ class Gate:
         if again:
             return challenge()
         return self._failed(key_source, shown, user, str(result.get('reason') or 'password'), key=key)
+
+    def _unsaid(self, detail):
+        """How many sign-ins could not be checked for this reason since the system log was last told - or None
+        where it was within UNCHECKED_EVERY. None of them is counted against its address, so nothing else
+        keeps whoever asks from outside, with new credentials each time, from filling the log. Under
+        self.lock."""
+        now = self.monotonic()
+        said = self.unchecked.get(detail)
+        if said is not None and now - said[0] < UNCHECKED_EVERY:
+            said[1] += 1
+            return None
+        if len(self.unchecked) >= RECENT:
+            self.unchecked.clear()
+        self.unchecked[detail] = [now, 0]
+        return said[1] if said is not None else 0
 
     def _failed(self, key_source, shown, user, reason, detail='', key=None):
         """A failed sign-in counted against its address; the address refused when it is the last allowed."""

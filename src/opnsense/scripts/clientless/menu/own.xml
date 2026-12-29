@@ -12,7 +12,7 @@
 <menu>
     <!--
         Where os-xgs-npu is not installed: under VPN, beside OpenVPN, IPsec and WireGuard - remote access,
-        with nothing to install for the user (settled point 10). No order is given. place-menu.sh copies
+        with nothing to install for the user. No order is given. place-menu.sh copies
         this file, or xgs.xml, to the model's Menu/Menu.xml.
     -->
     <VPN>

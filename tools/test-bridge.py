@@ -55,6 +55,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.dont_write_bytecode = True
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'clientless'))
 import bridge                                                            # noqa: E402
 import settings                                                          # noqa: E402
@@ -574,6 +575,29 @@ with tempfile.TemporaryDirectory() as tmp:
     a = g.handle(basic('alice', '444444pw'), '198.51.100.7')
     check('switched off by the self-check: 503, and kept as that', (a.status, g.status()['error']['code'],
           g.status()['error']['detail']), (503, 'selfcheck', 'the sign-in is switched off by the self-check'))
+    clock.go(120)
+    del logged[:]
+    statuses = set()
+    for n in range(300):
+        ch.answers['%06dno' % n] = bridge.SwitchedOff('the sign-in is switched off by the self-check')
+        statuses.add(g.handle(basic('user%d' % n, '%06dno' % n), '198.51.100.%d' % (n % 250)).status)
+        clock.go(0.1)
+    check('300 new credentials within 30 s while no sign-in can be checked: each a 503, none counted, one line in the system log',
+          (statuses, g.status()['refused'], [m[0] for m in logged]),
+          ({503}, 1, ['the sign-in of user0 from 198.51.100.0 could not be checked: the sign-in is switched off by the self-check']))
+    ch.answers['000001no'] = ValueError('no answer from authcheck.php (exit 255)')
+    g.handle(basic('bob', '000001no'), '198.51.100.7')
+    check('another reason meanwhile: said at once', [m[0] for m in logged[1:]],
+          ['the sign-in of bob from 198.51.100.7 could not be checked: no answer from authcheck.php (exit 255)'])
+    clock.go(31)
+    g.handle(basic('carol', '000002no'), '198.51.100.8')
+    check('a minute after the first line: said again, with how many were not', [m[0] for m in logged[2:]],
+          ['the sign-in of carol from 198.51.100.8 could not be checked: the sign-in is switched off by the self-check '
+           '(and 299 more since the last such line)'])
+    for n in range(100):
+        ch.answers['%06dno' % n] = ValueError('reason %d' % n)
+        g.handle(basic('dave', '%06dno' % n), '198.51.100.9')
+    check('reasons without end: not kept without end', len(g.unchecked) <= bridge.RECENT, True)
     ch.answers['777777pw'] = {'ok': True, 'user': 'alice\r\nX: y'}
     a = g.handle(basic('alice', '777777pw'), '198.51.100.7')
     check('a user name that could end a header line is never answered with', a.status, 401)

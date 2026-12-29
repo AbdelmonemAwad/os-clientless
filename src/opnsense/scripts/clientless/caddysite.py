@@ -41,6 +41,9 @@ A site Caddy refuses is never left in place: Apply writes it, has Caddy read the
 (caddy validate), and on a refusal puts back what was there - when Caddy takes its configuration without
 this site; one that Caddy refuses without it too is os-caddy's own to put right, and is said. Then the
 page's Apply asks os-caddy's own reload, os-caddy's configd action - which also makes caddy.d its user's.
+Caddy can still refuse what it read well: a port the site needs held by another program, the web GUI
+first of all, which caddy validate does not look at. It then goes on with what it had, and the next Apply asks
+the reload again, with the site as it is (taken()).
 A certificate from System: Trust goes beside os-caddy's own, as os-clientless.pem and .key.
 
 What the site copies from elsewhere - a certificate of System: Trust, os-caddy's DNS provider and key -
@@ -78,6 +81,8 @@ LOCK = settings.STATE_DIR + '/site.lock'
 # the owner os-caddy's setup.sh gives its files, by the user it runs Caddy as (/etc/rc.conf.d/caddy)
 OWNERS = {'root': ('root', 'wheel'), 'www': ('www', 'www')}
 CADDY_PID = '/var/run/caddy/caddy.pid'
+# the copy Caddy keeps of the configuration it runs, which os-caddy's Diagnostics show
+CADDY_RUNS = '/var/db/caddy/config/caddy/autosave.json'
 # the bridge (rc.d/clientless's pidfile), and its socket as it opens it to each user os-caddy runs Caddy
 # as - (group, mode), bridge.py's ACCESS
 BRIDGE_PID = '/var/run/clientless.pid'
@@ -290,12 +295,29 @@ def wanted(conf):
     return want, None
 
 
-def apply(conf=None, files=None, check=validate, running=caddy_running, installed=None, now=time.time):
+def taken(files=None, runs=CADDY_RUNS, pidfile=CADDY_PID, now=time.time):
+    """Whether Caddy has started with the site since it was written. Caddy writes a copy of its
+    configuration each time it has started one, and leaves that copy as it is where it refuses a new one and
+    goes on with the one before. None where it cannot be said: no site, no such copy, one from before
+    this Caddy started (it is told to keep none), or a site written at a time still to come (the clock was
+    set back)."""
+    try:
+        written = max(os.stat(path).st_mtime_ns for path in (files or Files()).paths.values() if os.path.exists(path))
+        copied, started = os.stat(runs).st_mtime_ns, os.stat(pidfile).st_mtime_ns
+    except (OSError, ValueError):           # ValueError: none of the site's files is there
+        return None
+    if copied < started or written > now() * 1e9:
+        return None
+    return copied >= written
+
+
+def apply(conf=None, files=None, check=validate, running=caddy_running, installed=None, now=time.time, took=taken):
     """The site put in place as Settings has it: {'at', 'state', 'reload', 'error', 'detail'} - state
     one of written, unchanged, removed, none (off and none there), refused (nothing changed: error says
     why), unchecked (written, Caddy not asked or refusing its own configuration too), no-caddy (os-caddy
     not installed: nothing written, a site left by an earlier one taken away). reload: whether the page
-    is to ask os-caddy's reload - a file changed, os-caddy on and running."""
+    is to ask os-caddy's reload - os-caddy on and running, and a file changed or Caddy not started with
+    them since they were written."""
     conf = conf if conf is not None else settings.read(certificates=True)
     files = files or Files()
     installed = os.path.exists(settings.CADDY_PLUGIN) if installed is None else installed
@@ -313,6 +335,9 @@ def apply(conf=None, files=None, check=validate, running=caddy_running, installe
         return out
     if want == before:
         out['state'] = 'unchanged' if want['site'] is not None else 'none'
+        if want['site'] is not None and conf['caddy'].get('enabled') and running() and took(files) is False:
+            # Caddy refused the reload the site was written for, or was never asked: it is asked again
+            out['reload'] = True
         return out
     try:
         files.put(want, user)

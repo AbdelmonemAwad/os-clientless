@@ -202,8 +202,9 @@ the servers, the group, and the certificate; the allowed networks where users co
 ## What it does not do
 
 - **no Guacamole on the firewall** - Guacamole runs on another host: it is
-  neither in OPNsense's package catalogue nor in what OPNsense builds, and FreeBSD's ports would bring
-  Java, Tomcat and FreeRDP onto the firewall;
+  neither in OPNsense's package catalogue nor in what OPNsense builds, FreeBSD's ports would bring
+  Java, Tomcat and FreeRDP onto the firewall, and one busy desktop takes half to four fifths of a core of
+  an XGS 3300 there ([measured in a jail](#guacamole-on-the-appliance-itself-measured));
 - **no connections here** - which RDP, SSH or VNC connection a user gets is Guacamole's, in the extension
   the header authentication is layered on;
 - **no sign-out** - Basic authentication has none: Guacamole's own Logout ends its session, and the next
@@ -221,13 +222,10 @@ the servers, the group, and the certificate; the allowed networks where users co
 
 ## Not yet, and why
 
-- **an RDP session** - the real Guacamole's SSH session ran (below); no RDP host of the lab answered on
-  port 3389 from Guacamole's host when it ran, so no RDP session has run through the site yet;
+- **an RDP session to a Windows computer** - the RDP sessions that ran
+  ([below](#guacamole-on-the-appliance-itself-measured)) went to xrdp, on FreeBSD;
 - **the real Guacamole from the XGS 136** - the lab's Guacamole host takes connections from the second
   XGS 3300's address only, so the 136 ran against the stand-in;
-- **Guacamole in a FreeBSD jail on the appliance** - the first measurement of one RDP session's cost on
-  the host's processor. It brings FreeBSD's packages (Java, Tomcat, guacamole-server, FreeRDP) onto the
-  appliance, whose FreeBSD repositories are not enabled, and waits on a decision to do so;
 - **ACME, either kind** - no lab name is public, so neither Caddy's own challenges nor os-caddy's DNS
   provider has got a certificate for this site yet: it needs a public DNS name and a WAN port forward
   or a DNS provider's key. The lab served the name with a lab authority's certificate;
@@ -419,6 +417,45 @@ turned on:
 
 The page with that code was opened on the second XGS 3300 on 2026-12-28 too, in English and in Arabic, each
 tab of it: no error in the browser's console and no request that failed.
+
+### Guacamole on the appliance itself, measured
+
+Guacamole belongs on a host of its own ([Setting it up](#setting-it-up)). What it takes of the appliance where it
+does not have one was measured on the **second XGS 3300, 2026-12-30 03:50-03:56 UTC** - an AMD Ryzen
+Embedded V1780B, four cores and eight threads, 16 GB - with OPNsense 26.7.11, 1.0.5, os-caddy 2.2.5 on port
+8443, and Guacamole 1.6.0 from FreeBSD's own packages (guacd, Tomcat 9, OpenJDK 25, FreeRDP 2.11.8; 1.4 GB
+of disk) in a jail that listens on the appliance's loopback alone.
+
+**One RDP session, from the sign-in to the sign-out:** no credentials, 401 in 0.07 s; the password without its
+code, 401 in 2.1 s; code and password, 200 in 0.3 to 0.5 s; Guacamole's own sign-in by the header, as the
+member; the connection and its WebSocket; the desktop's first picture 1.3 to 1.4 s after that; the
+sign-out, 204. The desktop is 1920x1080 in 24-bit colour, behind xrdp.
+
+**What it takes**, over 60 seconds each, in per cent of one of the eight threads:
+
+| the desktop shows | guacd | Tomcat | Caddy | this plugin's bridge | the whole appliance | pictures a second | Mbit/s | longest wait for one |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| nothing that moves | 0 % | 0.1 % | 0 % | 0 % | 2.4 % busy | - | 0.004 | - |
+| text scrolling | 83 % | 9.3 % | 1.1 % | 0 % | 22 % busy | 48 | 6.9 | 0.4 s |
+| a film | 57 % | 10.2 % | 0.9 % | 0 % | 18 % busy | 24 | 9.1 | 0.3 s |
+
+Memory: guacd 105 to 122 MB, Tomcat about 255 MB, Caddy 56 MB, the bridge 35 MB. xrdp stood in the same jail,
+where another computer has it as a rule: it took 56 % of a thread for the text and 17 % for the film, and that
+is in the appliance's figure.
+
+**Five RDP sessions at once** (02:50 UTC the same day, from Guacamole without the site in front of it), again
+with xrdp on the appliance:
+
+| the five desktops show | guacd, all five | Tomcat | the whole appliance | pictures a second, each | longest wait for one |
+|---|---:|---:|---:|---:|---:|
+| text scrolling | 420 % | 37 % | 98 % busy | 40 to 48 | 1.3 s |
+| a film | 320 % | 41 % | 75 % busy | 20 to 25 | 0.8 s |
+
+So a desktop nobody touches costs nothing, and one that moves without a pause takes a half to four fifths of a
+thread, nearly all of it in guacd, which decodes the desktop and packs its pictures again; the sign-in, the
+site and the bridge are not what costs. A few such sessions at once take the processor the firewall works with.
+
+![A console window with the measurement: one RDP session through the site with a still desktop, scrolling text and a film, then five sessions at once](docs/images/guacamole-on-the-appliance-2026-12-30.png)
 
 ### Away from an appliance
 

@@ -16,8 +16,16 @@ Plugin Changelog
 
 1.0.6
 
-* The Sign-ins tab can be read on a phone, and an Arabic page keeps its
-  dates and addresses whole
+* At the width of a phone the table of the last sign-ins broke names and
+  addresses in the middle. There each sign-in now takes two lines: who
+  and from where, then what came of it and when. On a wider screen
+  nothing changes (#28)
+* With the interface in Arabic a date read "PM 7:00:10 ,1/1/2027", and
+  the address users open had its last slash at the wrong end. Dates,
+  addresses, ports and names now keep their own order, and an address
+  copied from the page is the address alone (#29)
+* As with every update the sign-in bridge starts again: whoever had
+  signed in with a one-time code is asked for one once more
 
 1.0.5
 

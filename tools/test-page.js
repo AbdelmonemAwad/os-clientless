@@ -380,6 +380,13 @@ check('the sign-ins: each with what came of it, newest first', rows(), [
     [when(at - 12), '-', '198.51.100.9', 'refused: credentials that cannot be read'],
     [when(at - 20), 'eve', '198.51.100.50', 'address refused for 15 min'],
     [when(at - 30), 'alice', '198.51.100.7', 'not checked']]);
+/* On a page that runs from right to left a date or an address that is not marked as one piece is drawn in parts.
+   Each is an element of its own: a mark in the text would be copied with the address. */
+check('the address users open and the port: each one piece, no mark in the text', [element('cl-address').inner,
+    /HTTPS port, <bdi>8443<\/bdi>: /.test(element('cl-wan').inner), /[\u2066-\u2069]/.test(LINES.map(shown).join('') + rows().join(''))],
+    ['Users open <bdi>https://remote.example.com:8443/guacamole/</bdi>', true, false]);
+check('a sign-in\'s time, user and address: each one piece', element('cl-recent').children[2].children.slice(0, 3).map(c => c.inner),
+    [when(at - 9), 'alice', '2001:db8::7'].map(t => '<bdi>' + t + '</bdi>'));
 check('the sign-ins there: the line saying there are none hidden', element('cl-none').shown, false);
 check('the WAN rule and Guacamole\'s trust stay lines the owner acts on; only the Guacamole paragraph is behind full help', [
     /<div id="cl-wan" style="display: none;"><\/div>/.test(volt), /<div id="cl-trust" style="display: none;"><\/div>/.test(volt),
@@ -460,6 +467,7 @@ check('addresses refused now: the refusals amber, how many', [cards()[3].cls, ca
     ['warn', '12', 'addresses refused now: 2']);
 check('and which, until when, on the sign-ins', shown('cl-locked'),
     'Refused now: 198.51.100.50 (until ' + when(at + 600) + '), 2001:db8:1:2::5 (until ' + when(at + 900) + ').');
+check('each address and each time there: one piece', (element('cl-locked').inner.match(/<bdi>.*?<\/bdi>/g) || []).length, 4);
 
 /* the warnings */
 status(with_({ports: Object.assign({}, base.ports, {https: 443, conflict_https: true, conflict_http: true}), otp: false,
@@ -508,7 +516,7 @@ check('off, os-caddy not installed: the Caddy card grey, its way to install', [c
 status(with_({recent: [{at: at, user: 'a&lt;img src=x onerror=alert(1)&gt;', source: '198.51.100.7', result: 'in'}],
     address: 'https://x/&lt;b&gt;', guacamole: {set: true, checked: true, reached: false, error: '&lt;i&gt;'}}));
 check('a user name with markup: written as text', [rows()[0][1], element('cl-recent').children[0].children[1].inner],
-    ['a<img src=x onerror=alert(1)>', 'a&lt;img src=x onerror=alert(1)&gt;']);
+    ['a<img src=x onerror=alert(1)>', '<bdi>a&lt;img src=x onerror=alert(1)&gt;</bdi>']);
 check('the address and an error with markup: written as text', [shown('cl-address'), element('cl-cards').children[1].children[3].inner],
     ['Users open https://x/<b>', '&lt;i&gt;']);
 

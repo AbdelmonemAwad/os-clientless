@@ -33,6 +33,16 @@
     .cl-lines { padding: 0 0 10px; }
     .cl-lines > div { margin-top: 2px; }
     .cl-recent td { overflow-wrap: anywhere; }
+    /* a phone is too narrow for four columns: who and from where above, what came of it and when below */
+    @media (max-width: 767px) {
+        .table.cl-recent > thead { display: none; }
+        .table.cl-recent > tbody > tr { display: grid; grid-template-columns: 1fr auto; column-gap: 15px; padding: 7px 15px; }
+        .table.cl-recent > tbody > tr > td { display: block; padding: 1px 0; border: 0; background: none; }
+        .table.cl-recent > tbody > tr > td:nth-child(2) { order: 1; font-weight: 600; }
+        .table.cl-recent > tbody > tr > td:nth-child(3) { order: 2; text-align: end; }
+        .table.cl-recent > tbody > tr > td:nth-child(4) { order: 3; }
+        .table.cl-recent > tbody > tr > td:nth-child(1) { order: 4; text-align: end; }
+    }
     /* the tab's one line of context; the full help switch at the end of the line */
     .cl-bar { padding: 10px 15px; }
     .cl-bar .pull-right > * { margin-inline-start: 6px; }
@@ -113,8 +123,18 @@
             return n === null || n === undefined || n === '' ? '-' : String(n);
         }
 
+        /* a date, an address or a port is one piece: in a line that runs from right to left it keeps its own order */
+        function whole(text) {
+            return '\u2068' + text + '\u2069';
+        }
+
+        /* text with such pieces in it: each in an element of its own, so that none is copied with a mark */
+        function put($where, text) {
+            return $where.html($('<span/>').text(text).html().replace(/\u2068/g, '<bdi>').replace(/\u2069/g, '</bdi>'));
+        }
+
         function when(ts) {
-            return ts ? new Date(ts * 1000).toLocaleString() : '-';
+            return ts ? whole(new Date(ts * 1000).toLocaleString()) : '-';
         }
 
         /* the quiet lines under the cards, each shown only when it has something to say */
@@ -127,7 +147,7 @@
                 $line.hide().text('');
                 return;
             }
-            $line.text(text).show();
+            put($line, text).show();
         }
 
         /* the site as the last Apply left it: [class, words] */
@@ -218,17 +238,17 @@
                     : "{{ lang._('no address refused now') }}"));
 
             const p = d.ports || {};
-            line('#cl-address', on && d.address ? plain("{{ lang._('Users open %s') }}").replace('%s', plain(d.address)) : '');
-            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', number(p.https)) : '');
+            line('#cl-address', on && d.address ? plain("{{ lang._('Users open %s') }}").replace('%s', whole(plain(d.address))) : '');
+            line('#cl-wan', on ? plain("{{ lang._('Reached from outside only through a rule of your own on WAN to os-caddy\'s HTTPS port, %s: this plugin adds none.') }}").replace('%s', whole(number(p.https))) : '');
             line('#cl-trust', on ? plain("{{ lang._('Guacamole trusts the user name this firewall sends it (REMOTE_USER): it is to take connections from this firewall only.') }}") : '');
-            line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', number(p.https)) : '');
-            line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', number(p.http)) : '');
+            line('#cl-https', on && p.conflict_https ? plain("{{ lang._('The web GUI listens on port %s, os-caddy\'s HTTPS port: move the GUI to another port in System: Settings: Administration (TCP port), or give os-caddy another HTTPS port - this plugin never moves either.') }}").replace('%s', whole(number(p.https))) : '');
+            line('#cl-http', on && p.conflict_http ? plain("{{ lang._('The web GUI holds port %s, os-caddy\'s HTTP port - itself or its redirect to HTTPS: turn HTTP Redirect off or move the GUI in System: Settings: Administration, or give os-caddy another HTTP port.') }}").replace('%s', whole(number(p.http))) : '');
             line('#cl-otp', on && !d.otp ? plain("{{ lang._('A password alone signs in: no one-time password is asked.') }}") : '');
             /* an ACME authority sends its challenges to ports 80 and 443 of the name (RFC 8555 8.3, RFC 8737 3):
                with os-caddy on neither, Caddy's own challenges cannot be answered */
             line('#cl-acme', on && caddy.installed && d.tls === 'acme' && p.http !== 80 && p.https !== 443 ?
                 plain("{{ lang._('An ACME authority sends its challenges to ports 80 and 443 of the name, and os-caddy listens on %s and %s: forward those ports to it on WAN, or choose os-caddy\'s DNS provider or a certificate from System: Trust.') }}")
-                    .replace('%s', number(p.http)).replace('%s', number(p.https)) : '');
+                    .replace('%s', whole(number(p.http))).replace('%s', whole(number(p.https))) : '');
             let auto = '';
             if (on && caddy.installed && d.tls !== 'certificate') {
                 if (caddy.auto_https === 'off') {
@@ -238,7 +258,7 @@
                 }
             }
             line('#cl-auto', auto);
-            line('#cl-error', on && bridge.error ? plain("{{ lang._('The last sign-in could not be checked:') }}") + ' ' + plain(bridge.error.detail) : '');
+            line('#cl-error', on && bridge.error ? plain("{{ lang._('The last sign-in could not be checked:') }}") + ' ' + whole(plain(bridge.error.detail)) : '');
 
             /* the last events, newest first */
             const $rows = $('#cl-recent').empty();
@@ -252,16 +272,16 @@
                     what = "{{ lang._('not checked') }}";
                 }
                 $rows.append($('<tr/>')
-                    .append($('<td/>').text(when(e.at)))
-                    .append($('<td/>').text(plain(e.user)))
-                    .append($('<td/>').text(plain(e.source)))
+                    .append(put($('<td/>'), when(e.at)))
+                    .append(put($('<td/>'), whole(plain(e.user))))
+                    .append(put($('<td/>'), whole(plain(e.source))))
                     .append($('<td/>').text(plain(what))));
             });
             /* none listed: why - off first - and where the rest are */
             $('#cl-none').text(plain(on ? "{{ lang._('No sign-in since the bridge started: the last 20 are kept, the audit log has them all (System: Log Files: Audit).') }}" :
                 "{{ lang._('Clientless Access is off: turn it on in Settings.') }}")).toggle(!(d.recent || []).length);
             line('#cl-locked', (d.locked || []).length ? plain("{{ lang._('Refused now:') }}") + ' ' + $.map(d.locked, function (x) {
-                return plain(x.shown || x.source) + ' (' + plain("{{ lang._('until %s') }}").replace('%s', when(x.until)) + ')';
+                return whole(plain(x.shown || x.source)) + ' (' + plain("{{ lang._('until %s') }}").replace('%s', when(x.until)) + ')';
             }).join(', ') + '.' : '');
         }
 

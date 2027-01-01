@@ -14,6 +14,11 @@ needs os-caddy.
 Plugin Changelog
 ================
 
+1.0.6
+
+* The Sign-ins tab can be read on a phone, and an Arabic page keeps its
+  dates and addresses whole
+
 1.0.5
 
 * With another program on Caddy's HTTPS port, as OPNsense's web

@@ -39,6 +39,20 @@ The members of one OPNsense group signed in to Apache Guacamole, on a host of it
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#setting-it-up">Setting it up</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
+<p>
+<a href="https://npuforge.org/docs/manual/clientless-access/"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-clientless-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-clientless-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-clientless-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-clientless-narrow-light.svg">
+  <img src="https://npuforge.org/readme/tour/os-clientless-light.svg" alt="XGS: Clientless Access in OPNsense on an XGS 3300, one tab after the other, and under each page what was measured: 48 pictures a second of a remote desktop in the browser while its text scrolls. The appliance was 22 % busy; 0.3 to 0.5 s to check a password with its code; 0.0014 s for each request behind it. The names and addresses shown are made up." width="100%">
+</picture></a>
+</p>
+
+**Its page** on the second XGS 3300, one tab after the other, and under each what was measured. The names and addresses
+here are made up; the sign-ins were made on that appliance. What each part of it does, step by step:
+[the user guide](https://npuforge.org/docs/manual/clientless-access/).
+
 ## What it does
 
 **VPN: Clientless Access** (XGS: Clientless Access, order 72, when os-xgs-npu is installed), one page, off
